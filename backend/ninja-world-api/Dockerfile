@@ -2,6 +2,8 @@
 
 FROM rust:1-slim-bookworm AS builder
 
+ARG APP_VERSION=dev
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     libssl-dev \
@@ -11,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Cache dependency compilation before copying the full source tree
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src \
     && echo "pub fn _placeholder() {}" > src/lib.rs \
     && echo "fn main() {}" > src/main.rs \

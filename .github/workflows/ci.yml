@@ -1,0 +1,109 @@
+name: PR Tests (Changed Code)
+
+on:
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run_unit: ${{ steps.select.outputs.run_unit }}
+      unit_filters: ${{ steps.select.outputs.unit_filters }}
+      run_e2e: ${{ steps.select.outputs.run_e2e }}
+      e2e_targets: ${{ steps.select.outputs.e2e_targets }}
+      e2e_filters: ${{ steps.select.outputs.e2e_filters }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch base branch
+        run: git fetch origin "${{ github.base_ref }}"
+
+      - name: Select impacted tests
+        id: select
+        run: ./.github/scripts/select-tests.sh "origin/${{ github.base_ref }}" "HEAD"
+
+  unit-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_unit == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "backend/ninja-world-api -> target"
+
+      - name: Run impacted unit tests
+        working-directory: backend/ninja-world-api
+        env:
+          UNIT_FILTERS: ${{ needs.detect-changes.outputs.unit_filters }}
+        run: |
+          if [ -z "$UNIT_FILTERS" ]; then
+            cargo test --lib
+          else
+            # Intentionally word-split space-separated filters for libtest OR matching
+            cargo test --lib -- $UNIT_FILTERS
+          fi
+
+  e2e-tests:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run_e2e == 'true'
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "backend/ninja-world-api -> target"
+
+      - name: Run impacted E2E tests
+        working-directory: backend/ninja-world-api
+        env:
+          E2E_MONGO_URI: mongodb://127.0.0.1:27017
+          E2E_TARGETS: ${{ needs.detect-changes.outputs.e2e_targets }}
+          E2E_FILTERS: ${{ needs.detect-changes.outputs.e2e_filters }}
+        run: |
+          TARGET_ARGS=()
+          if [ -z "$E2E_TARGETS" ]; then
+            TARGET_ARGS=(--tests)
+          else
+            for target in $E2E_TARGETS; do
+              TARGET_ARGS+=(--test "$target")
+            done
+          fi
+
+          if [ -z "$E2E_FILTERS" ]; then
+            cargo test "${TARGET_ARGS[@]}" -- --include-ignored
+          else
+            # Intentionally word-split space-separated filters for libtest OR matching
+            cargo test "${TARGET_ARGS[@]}" -- --include-ignored $E2E_FILTERS
+          fi
