@@ -212,7 +212,7 @@ mod tests {
             jwt_secret: "unit-test-jwt-secret-minimum-16-chars".to_string(),
             jwt_access_ttl_secs: 900,
             jwt_refresh_ttl_secs: 2_592_000,
-            bind_addr: "127.0.0.1:8080".to_string(),
+            bind_addr: "127.0.0.1:8081".to_string(),
             cors_allowed_origins,
         };
 

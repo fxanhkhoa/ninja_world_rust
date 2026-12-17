@@ -7,7 +7,7 @@ use thiserror::Error;
 const DEFAULT_MONGO_DB_NAME: &str = "ninja_world";
 const DEFAULT_JWT_ACCESS_TTL_SECS: u64 = 900;
 const DEFAULT_JWT_REFRESH_TTL_SECS: u64 = 2_592_000;
-const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
+const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8081";
 const MIN_JWT_SECRET_LEN: usize = 16;
 
 /// Errors raised while loading or validating runtime configuration.
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(cfg.mongo_db_name, "ninja_world");
         assert_eq!(cfg.jwt_access_ttl_secs, 900);
         assert_eq!(cfg.jwt_refresh_ttl_secs, 2_592_000);
-        assert_eq!(cfg.bind_addr, "0.0.0.0:8080");
+        assert_eq!(cfg.bind_addr, "0.0.0.0:8081");
         assert!(cfg.cors_allowed_origins.is_empty());
     }
 

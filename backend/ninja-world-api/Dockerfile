@@ -37,9 +37,9 @@ COPY --from=builder /app/target/release/ninja-world-api /usr/local/bin/ninja-wor
 
 USER appuser
 
-EXPOSE 8080
+EXPOSE 8081
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl --fail --silent http://127.0.0.1:8080/health || exit 1
+    CMD curl --fail --silent http://127.0.0.1:8081/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/ninja-world-api"]

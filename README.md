@@ -48,7 +48,7 @@ ninja_world_rust/
 
 ### Option 1: Docker Compose (Recommended)
 
-Builds and boots `ninja-world-api`, connecting to an already-running **MongoDB 8.x** instance via `MONGO_URI` (defaults to `mongodb://host.docker.internal:27017` on port `API_PORT:-8080`):
+Builds and boots `ninja-world-api`, connecting to an already-running **MongoDB 8.x** instance via `MONGO_URI` (defaults to `mongodb://host.docker.internal:27017` on port `API_PORT:-8081`):
 
 ```bash
 cd backend/ninja-world-api
@@ -60,7 +60,7 @@ docker compose up --build
 Verify the server is healthy:
 
 ```bash
-curl http://localhost:8080/health
+curl http://localhost:8081/health
 ```
 
 ### Option 2: Local Cargo Development
@@ -120,7 +120,7 @@ Loaded automatically from `.env` (via `dotenvy`) or process environment variable
 | `JWT_SECRET` | Yes | — | Secret key for signing JWTs (minimum 16 characters) |
 | `JWT_ACCESS_TTL_SECS` | No | `900` | Access token lifetime in seconds (must be `> 0`) |
 | `JWT_REFRESH_TTL_SECS` | No | `2592000` | Refresh token lifetime in seconds (must be `> 0`) |
-| `BIND_ADDR` | No | `0.0.0.0:8080` | Socket bind address (`ip:port`) |
+| `BIND_ADDR` | No | `0.0.0.0:8081` | Socket bind address (`ip:port`) |
 | `CORS_ALLOWED_ORIGINS` | No | `""` (permissive) | Comma-separated allowed origins; empty or `*` allows any origin |
 | `RUST_LOG` | No | `ninja_world_api=debug,tower_http=debug,info` | Tracing log level filter |
 
