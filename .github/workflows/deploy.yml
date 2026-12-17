@@ -132,4 +132,4 @@ jobs:
             export GITHUB_REPOSITORY_OWNER="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
 
             docker compose pull ninja-world-api
-            docker compose up -d --no-build
+            docker compose up -d --no-build --remove-orphans

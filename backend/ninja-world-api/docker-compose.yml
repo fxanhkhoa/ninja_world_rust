@@ -1,19 +1,4 @@
 services:
-  mongodb:
-    image: mongo:8
-    container_name: ninja-world-mongodb
-    restart: unless-stopped
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-
   ninja-world-api:
     image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-fxanhkhoa}/ninja_world_rust:latest
     build:
@@ -21,13 +6,12 @@ services:
       dockerfile: Dockerfile
     container_name: ninja-world-api
     restart: unless-stopped
-    depends_on:
-      mongodb:
-        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
-      - "8080:8080"
+      - "${API_PORT:-8080}:8080"
     environment:
-      MONGO_URI: mongodb://mongodb:27017
+      MONGO_URI: ${MONGO_URI:-mongodb://host.docker.internal:27017}
       MONGO_DB_NAME: ${MONGO_DB_NAME:-ninja_world}
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-32-chars-minimum-secret}
       JWT_ACCESS_TTL_SECS: ${JWT_ACCESS_TTL_SECS:-900}
@@ -35,6 +19,3 @@ services:
       BIND_ADDR: 0.0.0.0:8080
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       RUST_LOG: ${RUST_LOG:-ninja_world_api=debug,tower_http=debug,info}
-
-volumes:
-  mongodb_data:
