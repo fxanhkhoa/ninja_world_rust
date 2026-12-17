@@ -48,11 +48,12 @@ ninja_world_rust/
 
 ### Option 1: Docker Compose (Recommended)
 
-Starts **MongoDB 8.x** (with persistent `mongodb_data` volume) and builds/boots `ninja-world-api` once MongoDB passes its healthcheck:
+Builds and boots `ninja-world-api`, connecting to an already-running **MongoDB 8.x** instance via `MONGO_URI` (defaults to `mongodb://host.docker.internal:27017` on port `API_PORT:-8080`):
 
 ```bash
 cd backend/ninja-world-api
 cp .env.example .env
+# Set MONGO_URI (e.g. mongodb://host.docker.internal:27017) and optional API_PORT in .env
 docker compose up --build
 ```
 
@@ -97,7 +98,8 @@ The `#[ignore]` E2E tests in `tests/e2e_api.rs` spin up isolated per-test databa
 
 ```bash
 cd backend/ninja-world-api
-docker compose up -d mongodb
+# Ensure MongoDB 8.x is running (if not already started):
+# docker run -d --name mongodb -p 27017:27017 mongo:8
 E2E_MONGO_URI=mongodb://127.0.0.1:27017 cargo test --test e2e_api -- --ignored
 ```
 
