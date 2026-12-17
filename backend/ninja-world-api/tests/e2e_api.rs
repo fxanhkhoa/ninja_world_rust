@@ -60,7 +60,7 @@ async fn spawn_test_server(state: AppState) -> (String, tokio::task::JoinHandle<
 async fn with_isolated_db<F, Fut>(test_fn: F)
 where
     F: FnOnce(AppConfig, Database) -> Fut,
-    Fut: Future<Output = ()>,
+    Fut: Future<Output = ()> + Send + 'static,
 {
     let db_name = format!("ninja_world_e2e_{}", Uuid::new_v4().simple());
     let config = test_config(e2e_mongo_uri(), db_name);

@@ -119,10 +119,15 @@ Loaded automatically from `.env` (via `dotenvy`) or process environment variable
 | `JWT_ACCESS_TTL_SECS` | No | `900` | Access token lifetime in seconds (must be `> 0`) |
 | `JWT_REFRESH_TTL_SECS` | No | `2592000` | Refresh token lifetime in seconds (must be `> 0`) |
 | `BIND_ADDR` | No | `0.0.0.0:8080` | Socket bind address (`ip:port`) |
-| `CORS_ALLOWED_ORIGINS` | No | `""` (permissive) | Comma-separated allowed origins; empty allows any origin |
+| `CORS_ALLOWED_ORIGINS` | No | `""` (permissive) | Comma-separated allowed origins; empty or `*` allows any origin |
 | `RUST_LOG` | No | `ninja_world_api=debug,tower_http=debug,info` | Tracing log level filter |
 
 ## API Endpoints & Error Format
+
+### Interactive API Docs (Swagger UI)
+
+- **`GET /docs`** (and **`/swagger-ui`**) — Interactive Swagger UI with "Try it out" enabled for testing endpoints directly in the browser.
+- **`GET /api-docs/openapi.json`** — OpenAPI 3.1 JSON specification.
 
 ### Health Check
 

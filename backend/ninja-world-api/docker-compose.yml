@@ -15,6 +15,7 @@ services:
       start_period: 15s
 
   ninja-world-api:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-fxanhkhoa}/ninja_world_rust:latest
     build:
       context: .
       dockerfile: Dockerfile
