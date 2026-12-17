@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Dark obsidian rounded-square badge with neon cyan border -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0B1020" stroke="#00F0FF" stroke-opacity="0.78" stroke-width="2.5"/>
+
+  <!-- Headband tails streaming to the right -->
+  <polygon points="46,22 58,15 55,22 47,26" fill="#FF2A5F"/>
+  <polygon points="47,25 57,25 54,31 46,28" fill="#D91B4C"/>
+
+  <!-- Ninja cowl / hood silhouette -->
+  <path d="M14 28 C14 15, 22 10, 32 10 C42 10, 50 15, 50 28 L52 44 C52 50, 44 54, 32 54 C20 54, 12 50, 12 44 Z" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+
+  <!-- Eye slit / cyber visor recess -->
+  <path d="M17 27 L47 27 L45 37 L34 35 L32 37 L30 35 L19 37 Z" fill="#060A14"/>
+
+  <!-- Lower ninja face mask wrap -->
+  <path d="M15 36 L30 35 L32 37 L34 35 L49 36 L51 44 C51 50, 43 54, 32 54 C21 54, 13 50, 13 44 Z" fill="#0F172A"/>
+  <path d="M16 37 L32 41 L48 37" fill="none" stroke="#334155" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21 45 L32 48 L43 45" fill="none" stroke="#1E293B" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Crimson headband -->
+  <path d="M13 21 C20 19, 44 19, 51 21 L50 28 C43 26.5, 21 26.5, 14 28 Z" fill="#FF2A5F"/>
+
+  <!-- Metallic cyber forehead plate -->
+  <rect x="22" y="18.5" width="20" height="9.5" rx="2.5" fill="#CBD5E1" stroke="#475569" stroke-width="1"/>
+  <rect x="25" y="21.5" width="14" height="3.5" rx="1.2" fill="#0F172A"/>
+  <polygon points="32,21.5 34.5,23.25 32,25 29.5,23.25" fill="#00F0FF"/>
+
+  <!-- Glowing angled cyan ninja eyes -->
+  <polygon points="20,29.5 29,31.5 28,34.5 20.5,33.5" fill="#00F0FF"/>
+  <polygon points="44,29.5 35,31.5 36,34.5 43.5,33.5" fill="#00F0FF"/>
+  <polygon points="22,30.8 27.5,32 27,33.4 22.2,32.7" fill="#E0FCFF"/>
+  <polygon points="42,30.8 36.5,32 37,33.4 41.8,32.7" fill="#E0FCFF"/>
+</svg>

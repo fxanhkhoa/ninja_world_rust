@@ -4,6 +4,7 @@ use axum::Json;
 use mongodb::error::{ErrorKind, WriteFailure};
 use serde::Serialize;
 use thiserror::Error;
+use utoipa::ToSchema;
 
 const MONGO_DUPLICATE_KEY_CODE: i32 = 11000;
 
@@ -11,13 +12,13 @@ const MONGO_DUPLICATE_KEY_CODE: i32 = 11000;
 pub type AppResult<T> = Result<T, AppError>;
 
 /// Top-level JSON error response envelope returned by every API failure.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ErrorEnvelope {
     pub error: ErrorBody,
 }
 
 /// Inner error payload inside [`ErrorEnvelope`].
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct ErrorBody {
     pub code: &'static str,
     pub message: String,

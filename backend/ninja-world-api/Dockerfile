@@ -20,6 +20,7 @@ RUN mkdir -p src \
 
 # Build the actual application binary
 COPY src ./src
+COPY assets ./assets
 RUN touch src/lib.rs src/main.rs && cargo build --release
 
 FROM debian:bookworm-slim AS runtime
