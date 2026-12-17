@@ -1,0 +1,218 @@
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use mongodb::error::{ErrorKind, WriteFailure};
+use serde::Serialize;
+use thiserror::Error;
+
+const MONGO_DUPLICATE_KEY_CODE: i32 = 11000;
+
+/// Convenient result alias using [`AppError`].
+pub type AppResult<T> = Result<T, AppError>;
+
+/// Top-level JSON error response envelope returned by every API failure.
+#[derive(Debug, Serialize)]
+pub struct ErrorEnvelope {
+    pub error: ErrorBody,
+}
+
+/// Inner error payload inside [`ErrorEnvelope`].
+#[derive(Debug, Serialize)]
+pub struct ErrorBody {
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// Unified application error mapped cleanly to HTTP status codes and JSON envelopes.
+#[derive(Debug, Error)]
+pub enum AppError {
+    #[error("bad request: {0}")]
+    BadRequest(String),
+
+    #[error("unauthorized: {0}")]
+    Unauthorized(String),
+
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+
+    #[error("not found: {0}")]
+    NotFound(String),
+
+    #[error("conflict: {0}")]
+    Conflict(String),
+
+    #[error("validation error: {0}")]
+    Validation(String),
+
+    #[error("service unavailable: {0}")]
+    ServiceUnavailable(String),
+
+    #[error("database error: {0}")]
+    Database(#[from] mongodb::error::Error),
+
+    #[error("serialization error: {0}")]
+    Serialization(#[from] mongodb::bson::ser::Error),
+
+    #[error("internal error: {0}")]
+    Internal(String),
+}
+
+impl AppError {
+    fn status_code_and_body(&self) -> (StatusCode, &'static str, String) {
+        match self {
+            Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, "BAD_REQUEST", msg.clone()),
+            Self::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", msg.clone()),
+            Self::Forbidden(msg) => (StatusCode::FORBIDDEN, "FORBIDDEN", msg.clone()),
+            Self::NotFound(msg) => (StatusCode::NOT_FOUND, "NOT_FOUND", msg.clone()),
+            Self::Conflict(msg) => (StatusCode::CONFLICT, "CONFLICT", msg.clone()),
+            Self::Validation(msg) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_ERROR",
+                msg.clone(),
+            ),
+            Self::ServiceUnavailable(msg) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
+                msg.clone(),
+            ),
+            Self::Database(err) => {
+                if is_duplicate_key_error(err) {
+                    (
+                        StatusCode::CONFLICT,
+                        "CONFLICT",
+                        "Resource already exists".to_string(),
+                    )
+                } else {
+                    tracing::error!(error = %err, "MongoDB operation failed");
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "DATABASE_ERROR",
+                        "An internal database error occurred".to_string(),
+                    )
+                }
+            }
+            Self::Serialization(err) => {
+                tracing::error!(error = %err, "BSON serialization failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "SERIALIZATION_ERROR",
+                    "Failed to serialize data".to_string(),
+                )
+            }
+            Self::Internal(msg) => {
+                tracing::error!(detail = %msg, "Internal server error");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "An internal server error occurred".to_string(),
+                )
+            }
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, code, message) = self.status_code_and_body();
+        let envelope = ErrorEnvelope {
+            error: ErrorBody { code, message },
+        };
+        (status, Json(envelope)).into_response()
+    }
+}
+
+fn is_duplicate_key_error(err: &mongodb::error::Error) -> bool {
+    match err.kind.as_ref() {
+        ErrorKind::Write(WriteFailure::WriteError(write_err)) => {
+            write_err.code == MONGO_DUPLICATE_KEY_CODE
+        }
+        ErrorKind::Command(cmd_err) => cmd_err.code == MONGO_DUPLICATE_KEY_CODE,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::to_bytes;
+    use serde_json::Value;
+
+    use super::*;
+
+    async fn extract_error_response(err: AppError) -> (StatusCode, Value) {
+        let response = err.into_response();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body bytes");
+        let json: Value = serde_json::from_slice(&bytes).expect("valid error JSON");
+        (status, json)
+    }
+
+    #[tokio::test]
+    async fn client_errors_map_to_expected_status_and_envelope() {
+        let cases = [
+            (
+                AppError::BadRequest("invalid payload".to_string()),
+                StatusCode::BAD_REQUEST,
+                "BAD_REQUEST",
+                "invalid payload",
+            ),
+            (
+                AppError::Unauthorized("missing bearer token".to_string()),
+                StatusCode::UNAUTHORIZED,
+                "UNAUTHORIZED",
+                "missing bearer token",
+            ),
+            (
+                AppError::Forbidden("insufficient clearance".to_string()),
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "insufficient clearance",
+            ),
+            (
+                AppError::NotFound("operative not found".to_string()),
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "operative not found",
+            ),
+            (
+                AppError::Conflict("duplicate callsign".to_string()),
+                StatusCode::CONFLICT,
+                "CONFLICT",
+                "duplicate callsign",
+            ),
+            (
+                AppError::Validation("turn_limit must be positive".to_string()),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "VALIDATION_ERROR",
+                "turn_limit must be positive",
+            ),
+            (
+                AppError::ServiceUnavailable("Database unavailable".to_string()),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
+                "Database unavailable",
+            ),
+        ];
+
+        for (err, expected_status, expected_code, expected_msg) in cases {
+            let (status, json) = extract_error_response(err).await;
+            assert_eq!(status, expected_status);
+            assert_eq!(json["error"]["code"], expected_code);
+            assert_eq!(json["error"]["message"], expected_msg);
+        }
+    }
+
+    #[tokio::test]
+    async fn internal_error_redacts_internal_details() {
+        let (status, json) =
+            extract_error_response(AppError::Internal("secret stack trace".to_string())).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json["error"]["code"], "INTERNAL_ERROR");
+        assert_eq!(json["error"]["message"], "An internal server error occurred");
+        assert!(!json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("secret stack trace"));
+    }
+}

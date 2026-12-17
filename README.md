@@ -1,0 +1,182 @@
+# Ninja World — Authoritative Rust Backend
+
+Authoritative backend service for **Ninja World**, a cyberpunk tactical RPG with a **UE 5.8 C++** client. Built in Rust using **Axum 0.8**, **Tokio**, **MongoDB 8.x** (`mongodb` 3.x driver + `bson` 2.x), and strict `snake_case` JSON contracts aligned with GDD v1.0.
+
+## Tech Stack
+
+- **Language / Runtime:** Rust (Edition 2021), `tokio` (full async runtime)
+- **HTTP Framework & Middleware:** `axum` 0.8, `tower-http` 0.6 (`cors`, `trace`)
+- **Database:** MongoDB 8.x via official `mongodb` 3.x driver & `bson` 2.x (`chrono-0_4`)
+- **Serialization & Types:** `serde`, `serde_json`, `chrono` (UTC RFC3339), `uuid`
+- **Observability & Errors:** `tracing`, `tracing-subscriber`, `thiserror`, `dotenvy`
+- **Containerization:** Multi-stage `Dockerfile` + `docker-compose.yml`
+
+## Project Layout
+
+```text
+ninja_world_rust/
+├── README.md
+└── backend/
+    └── ninja-world-api/
+        ├── .dockerignore
+        ├── .env.example
+        ├── Cargo.toml
+        ├── Dockerfile
+        ├── docker-compose.yml
+        └── src/
+            ├── app.rs                     # Axum router, CORS middleware, /health handler
+            ├── config.rs                  # Environment config loader & validator
+            ├── error.rs                   # Unified AppError & JSON error envelope
+            ├── lib.rs                     # Library module exports
+            ├── main.rs                    # Tokio boot, DB/index init, graceful shutdown
+            ├── db/
+            │   ├── mod.rs
+            │   └── mongo.rs               # AppState, connect_mongo, ensure_indexes
+            └── models/
+                ├── mod.rs
+                ├── account.rs             # PlayerAccount, AuthProvider, Wallet, Promo
+                ├── campaign.rs            # CampaignProgress, StageDifficulty, Objectives
+                ├── combat_contract.rs     # CombatVerb, CombatInputContract, CombatOutputContract, BattleSession
+                ├── gear.rs                # GearSlot, GearRarity, CyberGearInstance
+                ├── hero.rs                # CustomHeroProfile, OperativeInstance, StatBlock
+                └── squad.rs               # SquadPreset, SquadSlotAssignment, FormationPosition
+        └── tests/
+            └── e2e_api.rs                 # Live HTTP & MongoDB E2E test suite
+```
+
+## Quickstart
+
+### Option 1: Docker Compose (Recommended)
+
+Starts **MongoDB 8.x** (with persistent `mongodb_data` volume) and builds/boots `ninja-world-api` once MongoDB passes its healthcheck:
+
+```bash
+cd backend/ninja-world-api
+cp .env.example .env
+docker compose up --build
+```
+
+Verify the server is healthy:
+
+```bash
+curl http://localhost:8080/health
+```
+
+### Option 2: Local Cargo Development
+
+Requires **Rust** (1.80+ recommended) and a running **MongoDB 8.x** instance:
+
+```bash
+cd backend/ninja-world-api
+cp .env.example .env
+# Edit .env if your MongoDB URI or JWT_SECRET differs
+cargo run
+```
+
+Run unit tests and offline HTTP E2E tests:
+
+```bash
+cd backend/ninja-world-api
+cargo test
+```
+
+## Testing
+
+### Unit & Offline HTTP Tests
+
+Covers configuration parsing (`src/config.rs`), `AppError` HTTP/JSON envelopes (`src/error.rs`), CORS/routing (`src/app.rs`), `snake_case` JSON/BSON round-trips for all GDD v1.0 domain models (`src/models/*.rs`), and live TCP `GET /health` -> `503 SERVICE_UNAVAILABLE` when MongoDB is unreachable (`tests/e2e_api.rs`):
+
+```bash
+cd backend/ninja-world-api
+cargo test
+```
+
+### Live MongoDB End-to-End Tests
+
+The `#[ignore]` E2E tests in `tests/e2e_api.rs` spin up isolated per-test databases (`ninja_world_e2e_<uuid>`), verify `GET /health` (`200 OK`) and CORS headers, assert all 8 collections' index creation (including sparse unique `auth_links.provider_key` and `409 CONFLICT` on duplicate keys), and round-trip typed documents across all 8 collections before dropping the test database:
+
+```bash
+cd backend/ninja-world-api
+docker compose up -d mongodb
+E2E_MONGO_URI=mongodb://127.0.0.1:27017 cargo test --test e2e_api -- --ignored
+```
+
+To run both unit and live MongoDB E2E tests together:
+
+```bash
+E2E_MONGO_URI=mongodb://127.0.0.1:27017 cargo test -- --include-ignored
+```
+
+## Environment Configuration
+
+Loaded automatically from `.env` (via `dotenvy`) or process environment variables in `src/config.rs`:
+
+| Variable | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `MONGO_URI` | Yes | — | MongoDB connection string (e.g. `mongodb://localhost:27017`) |
+| `MONGO_DB_NAME` | No | `ninja_world` | Target MongoDB database name |
+| `JWT_SECRET` | Yes | — | Secret key for signing JWTs (minimum 16 characters) |
+| `JWT_ACCESS_TTL_SECS` | No | `900` | Access token lifetime in seconds (must be `> 0`) |
+| `JWT_REFRESH_TTL_SECS` | No | `2592000` | Refresh token lifetime in seconds (must be `> 0`) |
+| `BIND_ADDR` | No | `0.0.0.0:8080` | Socket bind address (`ip:port`) |
+| `CORS_ALLOWED_ORIGINS` | No | `""` (permissive) | Comma-separated allowed origins; empty allows any origin |
+| `RUST_LOG` | No | `ninja_world_api=debug,tower_http=debug,info` | Tracing log level filter |
+
+## API Endpoints & Error Format
+
+### Health Check
+
+- **`GET /health`** — Executes a live `ping` command against MongoDB and returns `200 OK`:
+
+```json
+{
+  "status": "ok",
+  "service": "ninja-world-api",
+  "version": "0.1.0",
+  "database": "connected",
+  "timestamp": "2026-12-17T02:00:00Z"
+}
+```
+
+If MongoDB is unreachable, returns `503 Service Unavailable`.
+
+### Standard Error Envelope
+
+All error responses serialize consistently via `AppError` (`src/error.rs`):
+
+```json
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "Resource already exists"
+  }
+}
+```
+
+MongoDB duplicate key violations (`11000`) automatically map to `409 Conflict` (`"CONFLICT"`).
+
+## MongoDB Collections & Indexes
+
+`ensure_indexes(&db)` runs at startup (`src/db/mongo.rs`) across all 8 authoritative collections:
+
+| Collection | Indexes | Options |
+| :--- | :--- | :--- |
+| `player_accounts` | `user_id`, `auth_links.provider_key` | `user_id`: unique; `auth_links.provider_key`: sparse + unique |
+| `custom_hero_profiles` | `user_id` | unique |
+| `operative_instances` | `(user_id, operative_id)` | unique |
+| `cyber_gear_instances` | `(user_id, slot)`, `(user_id, owner_operative_id)` | standard compound indexes |
+| `squad_presets` | `(user_id, preset_id)` | unique |
+| `campaign_progress` | `(user_id, stage_id)` | unique |
+| `battle_sessions` | `session_id`, `(user_id, status)` | `session_id`: unique |
+| `promo_redemptions` | `(user_id, code)` | unique |
+
+## GDD v1.0 Domain Models & Combat Contracts
+
+All enums and structs serialize in **`snake_case`** to match UE 5.8 `INPUT_CONTRACT.JSON` and `OUTPUT_CONTRACT.JSON`:
+
+- **`CombatVerb`** (7 verbs): `strike`, `shoot`, `hack`, `stealth`, `dash`, `guard`, `ultimate`
+- **`GearSlot`** (6 slots): `primary_weapon`, `secondary_weapon`, `cyberware`, `armor_rig`, `optics`, `tactical_chip`
+- **`GearRarity`** (5 tiers): `standard`, `prototype`, `military`, `syndicate`, `void_tech`
+- **`AuthProvider`** (6 providers): `guest`, `email`, `google_play`, `apple`, `steam`, `epic`
+- **`CombatInputContract`**: Server-issued deterministic battle payload (`session_id`, `rng_seed`, `turn_limit`, `player_squad`, `enemy_wave_units`, `environment_modifiers`, `issued_at`, `expires_at`)
+- **`CombatOutputContract`**: Client-submitted encounter telemetry (`outcome`, `turns_elapsed`, `action_log`, `unit_final_states`, `objectives`, `client_checksum`, `submitted_at`)
