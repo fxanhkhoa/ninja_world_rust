@@ -1,0 +1,13 @@
+[
+  {
+    "user_id": "usr_fixture_vet_01",
+    "code": "NEOEDO2099",
+    "reward_bundle_id": "launch_bundle_alpha",
+    "granted_credits": 15000,
+    "granted_cyber_cores": 20,
+    "granted_item_ids": [
+      "gear_vet_raiden_blade"
+    ],
+    "redeemed_at": "2026-12-03T11:00:00Z"
+  }
+]

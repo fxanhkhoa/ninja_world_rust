@@ -23,6 +23,10 @@ ninja_world_rust/
         ├── Cargo.toml
         ├── Dockerfile
         ├── docker-compose.yml
+        ├── fixtures/
+        │   ├── README.md                  # Fixture catalog & test persona curl commands
+        │   ├── seed.sh                    # mongoimport / mongosh fixture seeder
+        │   └── *.json                     # Sample documents for all 8 collections
         └── src/
             ├── app.rs                     # Axum router, CORS middleware, /health handler
             ├── config.rs                  # Environment config loader & validator
@@ -32,16 +36,23 @@ ninja_world_rust/
             ├── db/
             │   ├── mod.rs
             │   └── mongo.rs               # AppState, connect_mongo, ensure_indexes
-            └── models/
+            ├── middleware/
+            │   ├── mod.rs
+            │   └── auth.rs                # HS256 JWT signing/verification & AuthUser extractor
+            ├── models/
+            │   ├── mod.rs
+            │   ├── account.rs             # PlayerAccount, AuthProvider, PlayerSettings, Promo
+            │   ├── campaign.rs            # CampaignProgress, StageDefinition, MasteryCriteria
+            │   ├── combat_contract.rs     # CombatVerb, CombatInputContract, CombatOutputContract, BattleSession
+            │   ├── gear.rs                # GearSlot, GearRarity, CyberGearInstance
+            │   ├── hero.rs                # CustomHeroProfile, OperativeInstance, StatBlock
+            │   └── squad.rs               # SquadPreset, FormationPosition
+            └── routes/
                 ├── mod.rs
-                ├── account.rs             # PlayerAccount, AuthProvider, Wallet, Promo
-                ├── campaign.rs            # CampaignProgress, StageDifficulty, Objectives
-                ├── combat_contract.rs     # CombatVerb, CombatInputContract, CombatOutputContract, BattleSession
-                ├── gear.rs                # GearSlot, GearRarity, CyberGearInstance
-                ├── hero.rs                # CustomHeroProfile, OperativeInstance, StatBlock
-                └── squad.rs               # SquadPreset, SquadSlotAssignment, FormationPosition
+                └── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
         └── tests/
-            └── e2e_api.rs                 # Live HTTP & MongoDB E2E test suite
+            ├── e2e_api.rs                 # Live HTTP & MongoDB E2E test suite
+            └── fixtures_validation.rs     # Validates all 8 fixture JSON files & cross-refs
 ```
 
 ## Quickstart
@@ -79,6 +90,23 @@ Run unit tests and offline HTTP E2E tests:
 ```bash
 cd backend/ninja-world-api
 cargo test
+```
+
+### Seeding Local Fixtures
+
+Import sample data for all 8 collections from `backend/ninja-world-api/fixtures/` using `mongoimport` or `mongosh` (see [fixtures/README.md](backend/ninja-world-api/fixtures/README.md) for test personas):
+
+```bash
+cd backend/ninja-world-api
+
+# Default local MongoDB (mongodb://127.0.0.1:27017, db: ninja_world)
+./fixtures/seed.sh --drop
+
+# Specific authenticated MongoDB URI (wrap URI in single quotes)
+./fixtures/seed.sh --uri 'mongodb://<user>:<password>@<host>:27017/?authSource=admin' --db ninja_world --drop
+
+# Or load MONGO_URI / MONGO_DB_NAME directly from .env
+./fixtures/seed.sh --env-file .env --drop
 ```
 
 ## Testing
@@ -146,6 +174,14 @@ Loaded automatically from `.env` (via `dotenvy`) or process environment variable
 ```
 
 If MongoDB is unreachable, returns `503 Service Unavailable`.
+
+### Authentication (`/v1/auth`)
+
+- **`POST /v1/auth/guest`** — Creates a Guest account, seeds starter Raiden + Reiko/Jinx/Xenon + Ghost Protocol & Cascade Matrix gear + Sector 1.1 progress, and returns a JWT pair.
+- **`POST /v1/auth/oauth`** — Authenticates or registers via Social/Platform OAuth (`google_play`, `apple`, `steam`, `epic`).
+- **`POST /v1/auth/link`** *(Bearer JWT required)* — Upgrades a Guest account (or attaches another social provider) without losing progress.
+- **`POST /v1/auth/refresh`** — Rotates a refresh token (`refresh_token_version`) and issues a new JWT pair.
+- **`POST /v1/auth/logout`** *(Bearer JWT required)* — Increments `refresh_token_version` to revoke active refresh tokens.
 
 ### Standard Error Envelope
 

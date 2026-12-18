@@ -1,0 +1,148 @@
+[
+  {
+    "user_id": "usr_fixture_vet_01",
+    "auth_links": [
+      {
+        "provider": "steam",
+        "provider_key": "steam:76561198000020991",
+        "provider_subject": "76561198000020991",
+        "linked_at": "2026-12-01T10:00:00Z"
+      },
+      {
+        "provider": "apple",
+        "provider_key": "apple:apple_sub_vet_01",
+        "provider_subject": "apple_sub_vet_01",
+        "email": "shadow.lead@icloud.com",
+        "linked_at": "2026-12-05T14:30:00Z"
+      }
+    ],
+    "operative_name": "SHADOW_LEAD",
+    "level": 24,
+    "xp": 48500,
+    "current_stamina": 85,
+    "max_stamina": 120,
+    "last_stamina_timestamp": "2026-12-18T08:30:00Z",
+    "credits": 145200,
+    "cyber_cores": 42,
+    "cyber_parts": 1280,
+    "blueprints": 9,
+    "trigger_chips": 24,
+    "settings_json": {
+      "master_volume": 0.9,
+      "bgm_volume": 0.8,
+      "sfx_volume": 0.95,
+      "va_volume": 1.0,
+      "adaptive_synthwave_bgm": true,
+      "spatial_audio_3d": true,
+      "target_fps": 120,
+      "graphics_quality": "ultra",
+      "neon_bloom": true,
+      "post_processing": true,
+      "shadow_quality": "high",
+      "battery_saver": false,
+      "touch_ui_scale": 1.0,
+      "locale": "en",
+      "battle_prefs": {
+        "speed": 2,
+        "auto_chain": true,
+        "ult_cam_anim": false
+      }
+    },
+    "b_completed_ftue": true,
+    "status": "active",
+    "refresh_token_version": 4,
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-18T08:30:00Z",
+    "last_login_at": "2026-12-18T08:30:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "operative_name": "NEW_RONIN",
+    "level": 1,
+    "xp": 0,
+    "current_stamina": 120,
+    "max_stamina": 120,
+    "last_stamina_timestamp": "2026-12-18T09:00:00Z",
+    "credits": 10000,
+    "cyber_cores": 50,
+    "cyber_parts": 200,
+    "blueprints": 3,
+    "trigger_chips": 6,
+    "settings_json": {
+      "master_volume": 1.0,
+      "bgm_volume": 0.85,
+      "sfx_volume": 0.9,
+      "va_volume": 1.0,
+      "adaptive_synthwave_bgm": true,
+      "spatial_audio_3d": true,
+      "target_fps": 60,
+      "graphics_quality": "high",
+      "neon_bloom": true,
+      "post_processing": true,
+      "shadow_quality": "high",
+      "battery_saver": false,
+      "touch_ui_scale": 1.0,
+      "locale": "en",
+      "battle_prefs": {
+        "speed": 1,
+        "auto_chain": false,
+        "ult_cam_anim": true
+      }
+    },
+    "b_completed_ftue": false,
+    "status": "active",
+    "refresh_token_version": 1,
+    "created_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z",
+    "last_login_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_suspended_01",
+    "auth_links": [
+      {
+        "provider": "google_play",
+        "provider_key": "google_play:gp_suspended_01",
+        "provider_subject": "gp_suspended_01",
+        "linked_at": "2026-12-10T12:00:00Z"
+      }
+    ],
+    "operative_name": "LOCKED_AGENT",
+    "level": 5,
+    "xp": 3200,
+    "current_stamina": 120,
+    "max_stamina": 120,
+    "last_stamina_timestamp": "2026-12-15T12:00:00Z",
+    "credits": 500,
+    "cyber_cores": 0,
+    "cyber_parts": 40,
+    "blueprints": 0,
+    "trigger_chips": 0,
+    "settings_json": {
+      "master_volume": 1.0,
+      "bgm_volume": 0.85,
+      "sfx_volume": 0.9,
+      "va_volume": 1.0,
+      "adaptive_synthwave_bgm": true,
+      "spatial_audio_3d": true,
+      "target_fps": 60,
+      "graphics_quality": "medium",
+      "neon_bloom": true,
+      "post_processing": true,
+      "shadow_quality": "medium",
+      "battery_saver": true,
+      "touch_ui_scale": 1.1,
+      "locale": "en",
+      "battle_prefs": {
+        "speed": 1,
+        "auto_chain": false,
+        "ult_cam_anim": true
+      }
+    },
+    "b_completed_ftue": true,
+    "status": "suspended",
+    "refresh_token_version": 2,
+    "created_at": "2026-12-10T12:00:00Z",
+    "updated_at": "2026-12-15T12:00:00Z",
+    "last_login_at": "2026-12-15T12:00:00Z"
+  }
+]

@@ -1,0 +1,313 @@
+[
+  {
+    "gear_id": "gear_vet_raiden_blade",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Void-Edge Ghost Blade +15",
+    "slot": "plasma_blade",
+    "set_id": "ghost_protocol",
+    "rarity": "void_tech",
+    "enhance_level": 15,
+    "main_stat_type": "atk",
+    "main_stat_value": 165.0,
+    "sub_stats": [
+      { "stat_type": "crit_rate", "value": 0.14 },
+      { "stat_type": "crit_damage", "value": 0.32 },
+      { "stat_type": "spd", "value": 14.0 },
+      { "stat_type": "penetration", "value": 0.12 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": true,
+    "is_favorite": true,
+    "acquired_at": "2026-12-03T11:00:00Z",
+    "updated_at": "2026-12-17T16:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_raiden_rig",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Ghost Protocol Stealth Rig +12",
+    "slot": "stealth_rig",
+    "set_id": "ghost_protocol",
+    "rarity": "syndicate",
+    "enhance_level": 12,
+    "main_stat_type": "hp",
+    "main_stat_value": 240.0,
+    "sub_stats": [
+      { "stat_type": "def_percent", "value": 0.11 },
+      { "stat_type": "spd", "value": 9.0 },
+      { "stat_type": "energy_gain", "value": 0.08 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": true,
+    "is_favorite": false,
+    "acquired_at": "2026-12-04T09:15:00Z",
+    "updated_at": "2026-12-16T18:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_raiden_visor",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Cascade Targeting Visor +12",
+    "slot": "neural_visor",
+    "set_id": "cascade_matrix",
+    "rarity": "syndicate",
+    "enhance_level": 12,
+    "main_stat_type": "crit_rate",
+    "main_stat_value": 0.18,
+    "sub_stats": [
+      { "stat_type": "chain_trigger_dmg", "value": 0.14 },
+      { "stat_type": "atk_percent", "value": 0.10 },
+      { "stat_type": "spd", "value": 7.0 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": true,
+    "is_favorite": true,
+    "acquired_at": "2026-12-06T14:20:00Z",
+    "updated_at": "2026-12-16T18:05:00Z"
+  },
+  {
+    "gear_id": "gear_vet_raiden_boots",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Ghost Thruster Boots +9",
+    "slot": "thruster_boots",
+    "set_id": "ghost_protocol",
+    "rarity": "military",
+    "enhance_level": 9,
+    "main_stat_type": "spd",
+    "main_stat_value": 24.0,
+    "sub_stats": [
+      { "stat_type": "crit_damage", "value": 0.15 },
+      { "stat_type": "atk", "value": 18.0 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": false,
+    "is_favorite": true,
+    "acquired_at": "2026-12-07T08:40:00Z",
+    "updated_at": "2026-12-15T10:10:00Z"
+  },
+  {
+    "gear_id": "gear_vet_raiden_implant",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Ghost Reflex Implant +9",
+    "slot": "cyber_implant",
+    "set_id": "ghost_protocol",
+    "rarity": "military",
+    "enhance_level": 9,
+    "main_stat_type": "atk_percent",
+    "main_stat_value": 0.19,
+    "sub_stats": [
+      { "stat_type": "penetration", "value": 0.09 },
+      { "stat_type": "crit_rate", "value": 0.06 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-08T19:00:00Z",
+    "updated_at": "2026-12-15T10:12:00Z"
+  },
+  {
+    "gear_id": "gear_vet_raiden_core",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Cascade Protocol Core +12",
+    "slot": "protocol_core",
+    "set_id": "cascade_matrix",
+    "rarity": "syndicate",
+    "enhance_level": 12,
+    "main_stat_type": "chain_trigger_dmg",
+    "main_stat_value": 0.25,
+    "sub_stats": [
+      { "stat_type": "energy_gain", "value": 0.14 },
+      { "stat_type": "spd", "value": 8.0 },
+      { "stat_type": "crit_rate", "value": 0.07 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": true,
+    "is_favorite": true,
+    "acquired_at": "2026-12-09T11:30:00Z",
+    "updated_at": "2026-12-17T16:15:00Z"
+  },
+  {
+    "gear_id": "gear_vet_reiko_blade",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Syndicate Tanto Blade +9",
+    "slot": "plasma_blade",
+    "set_id": "ghost_protocol",
+    "rarity": "syndicate",
+    "enhance_level": 9,
+    "main_stat_type": "atk",
+    "main_stat_value": 112.0,
+    "sub_stats": [
+      { "stat_type": "crit_rate", "value": 0.09 },
+      { "stat_type": "spd", "value": 6.0 }
+    ],
+    "owner_operative_id": "reiko",
+    "is_locked": true,
+    "is_favorite": false,
+    "acquired_at": "2026-12-10T15:00:00Z",
+    "updated_at": "2026-12-15T12:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_reiko_visor",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Cascade Neural Visor +6",
+    "slot": "neural_visor",
+    "set_id": "cascade_matrix",
+    "rarity": "military",
+    "enhance_level": 6,
+    "main_stat_type": "crit_damage",
+    "main_stat_value": 0.24,
+    "sub_stats": [
+      { "stat_type": "chain_trigger_dmg", "value": 0.08 }
+    ],
+    "owner_operative_id": "reiko",
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-11T10:00:00Z",
+    "updated_at": "2026-12-14T11:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_jinx_core",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Cascade Overclock Core +9",
+    "slot": "protocol_core",
+    "set_id": "cascade_matrix",
+    "rarity": "military",
+    "enhance_level": 9,
+    "main_stat_type": "energy_gain",
+    "main_stat_value": 0.22,
+    "sub_stats": [
+      { "stat_type": "chain_trigger_dmg", "value": 0.11 },
+      { "stat_type": "penetration", "value": 0.06 }
+    ],
+    "owner_operative_id": "jinx",
+    "is_locked": false,
+    "is_favorite": true,
+    "acquired_at": "2026-12-12T09:00:00Z",
+    "updated_at": "2026-12-16T09:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_xenon_rig",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Bastion Heavy Rig +6",
+    "slot": "stealth_rig",
+    "rarity": "military",
+    "enhance_level": 6,
+    "main_stat_type": "def",
+    "main_stat_value": 64.0,
+    "sub_stats": [
+      { "stat_type": "hp_percent", "value": 0.10 }
+    ],
+    "owner_operative_id": "xenon",
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-12T13:00:00Z",
+    "updated_at": "2026-12-14T15:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_inv_spare_scrap_01",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Standard Alley Blade +1",
+    "slot": "plasma_blade",
+    "rarity": "standard",
+    "enhance_level": 1,
+    "main_stat_type": "atk",
+    "main_stat_value": 18.0,
+    "sub_stats": [],
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-17T20:00:00Z",
+    "updated_at": "2026-12-17T20:00:00Z"
+  },
+  {
+    "gear_id": "gear_vet_inv_spare_proto_02",
+    "user_id": "usr_fixture_vet_01",
+    "display_name": "Prototype Optic Shard +3",
+    "slot": "neural_visor",
+    "set_id": "cascade_matrix",
+    "rarity": "prototype",
+    "enhance_level": 3,
+    "main_stat_type": "crit_rate",
+    "main_stat_value": 0.09,
+    "sub_stats": [
+      { "stat_type": "spd", "value": 3.0 }
+    ],
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-18T07:00:00Z",
+    "updated_at": "2026-12-18T07:00:00Z"
+  },
+  {
+    "gear_id": "gear_guest_raiden_blade",
+    "user_id": "usr_fixture_guest_01",
+    "display_name": "Ghost Plasma Blade",
+    "slot": "plasma_blade",
+    "set_id": "ghost_protocol",
+    "rarity": "prototype",
+    "enhance_level": 1,
+    "main_stat_type": "atk",
+    "main_stat_value": 28.0,
+    "sub_stats": [
+      { "stat_type": "spd", "value": 4.0 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": false,
+    "is_favorite": true,
+    "acquired_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "gear_id": "gear_guest_raiden_rig",
+    "user_id": "usr_fixture_guest_01",
+    "display_name": "Ghost Stealth Rig",
+    "slot": "stealth_rig",
+    "set_id": "ghost_protocol",
+    "rarity": "prototype",
+    "enhance_level": 1,
+    "main_stat_type": "hp",
+    "main_stat_value": 95.0,
+    "sub_stats": [
+      { "stat_type": "crit_rate", "value": 0.03 }
+    ],
+    "owner_operative_id": "raiden",
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "gear_id": "gear_guest_reiko_visor",
+    "user_id": "usr_fixture_guest_01",
+    "display_name": "Cascade Neural Visor",
+    "slot": "neural_visor",
+    "set_id": "cascade_matrix",
+    "rarity": "prototype",
+    "enhance_level": 1,
+    "main_stat_type": "crit_rate",
+    "main_stat_value": 0.08,
+    "sub_stats": [
+      { "stat_type": "chain_trigger_dmg", "value": 0.06 }
+    ],
+    "owner_operative_id": "reiko",
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "gear_id": "gear_guest_jinx_core",
+    "user_id": "usr_fixture_guest_01",
+    "display_name": "Cascade Protocol Core",
+    "slot": "protocol_core",
+    "set_id": "cascade_matrix",
+    "rarity": "prototype",
+    "enhance_level": 1,
+    "main_stat_type": "energy_gain",
+    "main_stat_value": 0.12,
+    "sub_stats": [
+      { "stat_type": "penetration", "value": 0.05 }
+    ],
+    "owner_operative_id": "jinx",
+    "is_locked": false,
+    "is_favorite": false,
+    "acquired_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  }
+]

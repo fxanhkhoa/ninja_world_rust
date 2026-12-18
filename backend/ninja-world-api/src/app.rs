@@ -43,6 +43,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/health", get(health_check))
+        .nest("/v1/auth", crate::routes::auth::router())
         .route("/swagger-ui", get(|| async { Redirect::to("/docs/") }))
         .route("/favicon.ico", get(favicon_ico))
         .route("/favicon.svg", get(favicon_svg))
@@ -414,6 +415,11 @@ mod tests {
             serde_json::from_slice(&body).expect("valid OpenAPI JSON");
         assert_eq!(json["info"]["title"], "Ninja World API");
         assert!(json["paths"]["/health"]["get"].is_object());
+        assert!(json["paths"]["/v1/auth/guest"]["post"].is_object());
+        assert!(json["paths"]["/v1/auth/oauth"]["post"].is_object());
+        assert!(json["paths"]["/v1/auth/link"]["post"].is_object());
+        assert!(json["paths"]["/v1/auth/refresh"]["post"].is_object());
+        assert!(json["paths"]["/v1/auth/logout"]["post"].is_object());
         assert!(json["components"]["securitySchemes"]["bearer_auth"].is_object());
     }
 

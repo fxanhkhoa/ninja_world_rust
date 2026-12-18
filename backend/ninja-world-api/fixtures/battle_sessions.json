@@ -1,0 +1,148 @@
+[
+  {
+    "session_id": "sess_fixture_completed_01",
+    "user_id": "usr_fixture_vet_01",
+    "stage_id": "sector_01_stage_1.3",
+    "preset_id": "preset_campaign",
+    "status": "completed",
+    "expected_seed_salt": "0x9f8e7d6c5b4a",
+    "input_contract": {
+      "contract_version": "1.0.0",
+      "stage_id": "sector_01_stage_1.3",
+      "team_abcd": [
+        {
+          "slot_label": "A",
+          "operative_id": "raiden",
+          "display_name": "KAGE-01 // RAIDEN",
+          "archetype": "starter",
+          "level": 24,
+          "rank_stars": 5,
+          "final_hp": 620,
+          "final_atk": 229,
+          "final_def": 82,
+          "final_spd": 127,
+          "crit_rate": 0.54,
+          "crit_damage": 1.97,
+          "penetration": 0.31,
+          "chain_trigger_dmg_bonus": 0.39,
+          "starting_energy": 50,
+          "spawn_position": { "x": 1, "y": 1, "turn_priority": 1 },
+          "available_verbs": [
+            "strike",
+            "displace",
+            "trigger",
+            "chain",
+            "stealth",
+            "craft",
+            "execute"
+          ],
+          "equipped_triggers": [
+            "proto_ignite_displace",
+            "proto_stealth_opening"
+          ],
+          "active_set_bonuses": [
+            "ghost_protocol_4pc",
+            "cascade_matrix_2pc"
+          ]
+        }
+      ],
+      "enemy_efgh": [
+        {
+          "slot_label": "E",
+          "operative_id": "kurogane_vanguard",
+          "display_name": "Kurogane Vanguard",
+          "archetype": "heavy_sentinel",
+          "level": 22,
+          "rank_stars": 3,
+          "final_hp": 540,
+          "final_atk": 72,
+          "final_def": 90,
+          "final_spd": 76,
+          "crit_rate": 0.1,
+          "crit_damage": 1.5,
+          "penetration": 0.05,
+          "chain_trigger_dmg_bonus": 0.0,
+          "starting_energy": 25,
+          "spawn_position": { "x": 5, "y": 1, "turn_priority": 2 },
+          "available_verbs": ["strike", "execute"],
+          "equipped_triggers": [],
+          "active_set_bonuses": []
+        }
+      ],
+      "battle_prefs": {
+        "speed": 2,
+        "auto_chain": true,
+        "ult_cam_anim": false
+      },
+      "expected_seed_salt": "0x9f8e7d6c5b4a",
+      "issued_at": "2026-12-17T21:05:00Z"
+    },
+    "output_contract": {
+      "contract_version": "1.0.0",
+      "outcome_evaluation": {
+        "status": "victory",
+        "stars_earned": 2
+      },
+      "performance_telemetry": {
+        "max_combo_chain": 9,
+        "turns_taken": 6,
+        "unbroken_rhythm_bonus": true,
+        "surviving_operatives": 4
+      },
+      "combat_analytics": [
+        {
+          "operative_id": "raiden",
+          "display_name": "KAGE-01 // RAIDEN",
+          "damage_dealt": 3180,
+          "triggers_ignited": 4,
+          "synergy_chains": 3,
+          "ultimates_cast": 1,
+          "verbs_used": {
+            "strike": 4,
+            "displace": 2,
+            "execute": 1
+          }
+        }
+      ],
+      "replay_seed": "0x9f8e7d6c5b4a_run_01"
+    },
+    "rewards_granted": [
+      {
+        "reward_type": "credits",
+        "display_name": "Credits",
+        "quantity": 3200
+      },
+      {
+        "reward_type": "trigger_chips",
+        "display_name": "Skill-Trigger Chips",
+        "quantity": 2
+      }
+    ],
+    "created_at": "2026-12-17T21:05:00Z",
+    "updated_at": "2026-12-17T21:10:00Z",
+    "completed_at": "2026-12-17T21:10:00Z"
+  },
+  {
+    "session_id": "sess_fixture_active_01",
+    "user_id": "usr_fixture_vet_01",
+    "stage_id": "sector_01_stage_1.4",
+    "preset_id": "preset_campaign",
+    "status": "active",
+    "expected_seed_salt": "0x112233445566",
+    "input_contract": {
+      "contract_version": "1.0.0",
+      "stage_id": "sector_01_stage_1.4",
+      "team_abcd": [],
+      "enemy_efgh": [],
+      "battle_prefs": {
+        "speed": 2,
+        "auto_chain": true,
+        "ult_cam_anim": false
+      },
+      "expected_seed_salt": "0x112233445566",
+      "issued_at": "2026-12-18T08:31:00Z"
+    },
+    "created_at": "2026-12-18T08:31:00Z",
+    "updated_at": "2026-12-18T08:31:00Z"
+  }
+]
