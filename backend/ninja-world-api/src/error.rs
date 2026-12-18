@@ -188,6 +188,10 @@ fn is_duplicate_key_error(err: &mongodb::error::Error) -> bool {
         ErrorKind::Write(WriteFailure::WriteError(write_err)) => {
             write_err.code == MONGO_DUPLICATE_KEY_CODE
         }
+        ErrorKind::InsertMany(insert_many_err) => insert_many_err
+            .write_errors
+            .as_ref()
+            .is_some_and(|errs| errs.iter().any(|we| we.code == MONGO_DUPLICATE_KEY_CODE)),
         ErrorKind::BulkWrite(bulk_err) => bulk_err
             .write_errors
             .values()

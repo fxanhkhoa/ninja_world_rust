@@ -295,7 +295,7 @@ async fn e2e_indexes_and_uniqueness_constraints_across_all_8_collections() {
         assert_eq!(body_json["error"]["code"], "CONFLICT");
         assert_eq!(body_json["error"]["message"], "Resource already exists");
 
-        // Bulk insert duplicate user_id must trigger BulkWrite 11000 -> AppError 409 CONFLICT
+        // insert_many duplicate user_id must trigger InsertMany 11000 -> AppError 409 CONFLICT
         let bulk_err = accounts
             .insert_many(vec![
                 sample_account("guest_bulk_ok", vec![]),
