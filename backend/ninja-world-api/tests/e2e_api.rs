@@ -20,7 +20,7 @@ use ninja_world_api::app::{build_router, HealthResponse};
 use ninja_world_api::config::AppConfig;
 use ninja_world_api::db::{collections, connect_mongo, ensure_indexes, AppState};
 use ninja_world_api::error::AppError;
-use ninja_world_api::middleware::{issue_token_pair, AuthUser};
+use ninja_world_api::middleware::{issue_token_pair, verify_access_token, AuthUser, TokenPair};
 use ninja_world_api::models::{
     gear_sets, AccountStatus, AuthLink, AuthProvider, BattlePrefs, BattleSession, BattleStatus,
     CampaignProgress, CombatInputContract, CombatOutputContract, CombatVerb, CustomHeroProfile,
@@ -29,6 +29,7 @@ use ninja_world_api::models::{
     PerformanceTelemetry, PlayerAccount, PlayerSettings, PromoRedemption, SquadPreset, StatBlock,
     StatType,
 };
+use ninja_world_api::routes::auth::{AuthResponse, LinkProviderResponse, LogoutResponse};
 
 fn e2e_mongo_uri() -> String {
     std::env::var("E2E_MONGO_URI")
@@ -684,6 +685,253 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .await
             .expect("find promo")
             .is_some());
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_auth_guest_seeds_all_collections_and_returns_valid_jwt_pair() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+
+        let res = reqwest::Client::new()
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("POST /v1/auth/guest");
+        assert_eq!(res.status(), reqwest::StatusCode::OK);
+
+        let auth: AuthResponse = res.json().await.expect("AuthResponse JSON");
+        assert!(auth.is_new_account);
+        assert_eq!(auth.token_type, "Bearer");
+        assert_eq!(auth.player_account.operative_name, "SHADOW_LEAD");
+        assert!(!auth.player_account.b_completed_ftue);
+        assert!(auth.player_account.auth_links.is_empty());
+
+        let claims = verify_access_token(&auth.access_token, &state.config).expect("valid JWT");
+        let uid = claims.sub;
+        assert_eq!(uid, auth.player_account.user_id);
+
+        assert!(state
+            .player_accounts()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .is_some());
+        let raiden = state
+            .custom_hero_profiles()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .expect("Raiden seeded");
+        assert_eq!(raiden.operative_id, "raiden");
+
+        let ops_count = state
+            .operative_instances()
+            .count_documents(doc! { "user_id": &uid })
+            .await
+            .unwrap();
+        assert_eq!(ops_count, 3);
+
+        let gear_count = state
+            .cyber_gear_instances()
+            .count_documents(doc! { "user_id": &uid })
+            .await
+            .unwrap();
+        assert_eq!(gear_count, 6);
+
+        let preset = state
+            .squad_presets()
+            .find_one(doc! { "user_id": &uid, "is_active": true })
+            .await
+            .unwrap()
+            .expect("active preset seeded");
+        assert_eq!(preset.slot_a_raiden_id, "raiden");
+
+        let stage = state
+            .campaign_progress()
+            .find_one(doc! { "user_id": &uid, "stage_id": "sector_01_stage_1.1" })
+            .await
+            .unwrap()
+            .expect("Sector 1.1 seeded");
+        assert!(stage.unlocked);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_auth_link_upgrades_guest_without_losing_progress_and_allows_oauth_relogin() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Guest login
+        let guest: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .json(&serde_json::json!({ "operative_name": "KAGE_GUEST" }))
+            .send()
+            .await
+            .expect("guest")
+            .json()
+            .await
+            .unwrap();
+        let guest_uid = guest.player_account.user_id.clone();
+
+        // 2. Link Steam provider to guest account
+        let link_res = http
+            .post(format!("{base_url}/v1/auth/link"))
+            .bearer_auth(&guest.access_token)
+            .json(&serde_json::json!({
+                "provider": "steam",
+                "provider_token": "dev:76561198000077777"
+            }))
+            .send()
+            .await
+            .expect("link");
+        assert_eq!(link_res.status(), reqwest::StatusCode::OK);
+        let linked: LinkProviderResponse = link_res.json().await.unwrap();
+        assert_eq!(linked.player_account.user_id, guest_uid);
+        assert_eq!(linked.player_account.auth_links.len(), 1);
+        assert_eq!(
+            linked.player_account.auth_links[0].provider_key,
+            "steam:76561198000077777"
+        );
+
+        // 3. Re-login via OAuth resolves to the same user_id with starter data intact
+        let relogin: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/oauth"))
+            .json(&serde_json::json!({
+                "provider": "steam",
+                "provider_token": "dev:76561198000077777"
+            }))
+            .send()
+            .await
+            .expect("oauth relogin")
+            .json()
+            .await
+            .unwrap();
+        assert!(!relogin.is_new_account);
+        assert_eq!(relogin.player_account.user_id, guest_uid);
+        assert_eq!(
+            state
+                .operative_instances()
+                .count_documents(doc! { "user_id": &guest_uid })
+                .await
+                .unwrap(),
+            3
+        );
+
+        // 4. Another guest trying to link the same Steam identity is rejected with 409 CONFLICT
+        let guest2: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("guest2")
+            .json()
+            .await
+            .unwrap();
+        let conflict_res = http
+            .post(format!("{base_url}/v1/auth/link"))
+            .bearer_auth(&guest2.access_token)
+            .json(&serde_json::json!({
+                "provider": "steam",
+                "provider_token": "dev:76561198000077777"
+            }))
+            .send()
+            .await
+            .expect("conflict link");
+        assert_eq!(conflict_res.status(), reqwest::StatusCode::CONFLICT);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_auth_oauth_new_user_refresh_rotation_and_logout_revocation() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state).await;
+        let http = reqwest::Client::new();
+
+        // 1. First-time Apple OAuth login creates & seeds account
+        let login_res = http
+            .post(format!("{base_url}/v1/auth/oauth"))
+            .json(&serde_json::json!({
+                "provider": "apple",
+                "provider_token": "dev:apple_sub_9001:ninja@icloud.com",
+                "operative_name": "APPLE_RAIDEN"
+            }))
+            .send()
+            .await
+            .expect("oauth new");
+        assert_eq!(login_res.status(), reqwest::StatusCode::OK);
+        let auth: AuthResponse = login_res.json().await.unwrap();
+        assert!(auth.is_new_account);
+        assert_eq!(auth.player_account.operative_name, "APPLE_RAIDEN");
+        assert_eq!(
+            auth.player_account.auth_links[0].email.as_deref(),
+            Some("ninja@icloud.com")
+        );
+
+        // 2. Refresh token rotates to a new pair
+        let refresh_res = http
+            .post(format!("{base_url}/v1/auth/refresh"))
+            .json(&serde_json::json!({ "refresh_token": auth.refresh_token }))
+            .send()
+            .await
+            .expect("refresh");
+        assert_eq!(refresh_res.status(), reqwest::StatusCode::OK);
+        let rotated: TokenPair = refresh_res.json().await.unwrap();
+
+        // 3. Replaying old refresh token fails with 401 UNAUTHORIZED
+        let replay_res = http
+            .post(format!("{base_url}/v1/auth/refresh"))
+            .json(&serde_json::json!({ "refresh_token": auth.refresh_token }))
+            .send()
+            .await
+            .expect("replay refresh");
+        assert_eq!(replay_res.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        // 4. Logout revokes the rotated refresh token too
+        let logout_res = http
+            .post(format!("{base_url}/v1/auth/logout"))
+            .bearer_auth(&rotated.access_token)
+            .send()
+            .await
+            .expect("logout");
+        assert_eq!(logout_res.status(), reqwest::StatusCode::OK);
+        let logout_body: LogoutResponse = logout_res.json().await.unwrap();
+        assert_eq!(logout_body.status, "logged_out");
+
+        let post_logout_refresh = http
+            .post(format!("{base_url}/v1/auth/refresh"))
+            .json(&serde_json::json!({ "refresh_token": rotated.refresh_token }))
+            .send()
+            .await
+            .expect("post-logout refresh");
+        assert_eq!(post_logout_refresh.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        server_handle.abort();
     })
     .await;
 }
