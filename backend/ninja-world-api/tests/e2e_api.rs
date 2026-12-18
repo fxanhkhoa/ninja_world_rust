@@ -3,6 +3,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::to_bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use chrono::Utc;
@@ -287,6 +288,28 @@ async fn e2e_indexes_and_uniqueness_constraints_across_all_8_collections() {
             .expect_err("duplicate provider_key must fail");
         let response = AppError::from(dup_err).into_response();
         assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body_bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("conflict body");
+        let body_json: Value = serde_json::from_slice(&body_bytes).expect("conflict JSON");
+        assert_eq!(body_json["error"]["code"], "CONFLICT");
+        assert_eq!(body_json["error"]["message"], "Resource already exists");
+
+        // insert_many duplicate user_id must trigger InsertMany 11000 -> AppError 409 CONFLICT
+        let bulk_err = accounts
+            .insert_many(vec![
+                sample_account("guest_bulk_ok", vec![]),
+                sample_account("guest_1", vec![]),
+            ])
+            .await
+            .expect_err("bulk duplicate user_id must fail");
+        let bulk_response = AppError::from(bulk_err).into_response();
+        assert_eq!(bulk_response.status(), StatusCode::CONFLICT);
+        let bulk_bytes = to_bytes(bulk_response.into_body(), usize::MAX)
+            .await
+            .expect("bulk conflict body");
+        let bulk_json: Value = serde_json::from_slice(&bulk_bytes).expect("bulk conflict JSON");
+        assert_eq!(bulk_json["error"]["code"], "CONFLICT");
 
         // Duplicate (user_id, code) on promo_redemptions must fail
         let promos = db.collection::<PromoRedemption>(collections::PROMO_REDEMPTIONS);
@@ -344,13 +367,17 @@ async fn e2e_indexes_and_uniqueness_constraints_across_all_8_collections() {
 #[tokio::test]
 #[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
 async fn e2e_all_8_collections_typed_persistence_round_trip() {
-    with_isolated_db(|_config, db| async move {
+    with_isolated_db(|config, db| async move {
         ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
         let now = Utc::now();
         let uid = "usr_e2e_roundtrip";
 
         // 1. player_accounts
-        let accounts = db.collection::<PlayerAccount>(collections::PLAYER_ACCOUNTS);
+        let accounts = state.player_accounts();
         accounts
             .insert_one(sample_account(uid, vec![]))
             .await
@@ -363,7 +390,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         assert_eq!(fetched_acc.user_id, uid);
 
         // 2. custom_hero_profiles
-        let heroes = db.collection::<CustomHeroProfile>(collections::CUSTOM_HERO_PROFILES);
+        let heroes = state.custom_hero_profiles();
         let hero = CustomHeroProfile {
             user_id: uid.to_string(),
             hero_name: "Zero".to_string(),
@@ -398,7 +425,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         assert_eq!(fetched_hero.hero_name, "Zero");
 
         // 3. operative_instances
-        let operatives = db.collection::<OperativeInstance>(collections::OPERATIVE_INSTANCES);
+        let operatives = state.operative_instances();
         let operative = OperativeInstance {
             user_id: uid.to_string(),
             operative_id: "op_e2e_1".to_string(),
@@ -430,7 +457,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .is_some());
 
         // 4. cyber_gear_instances
-        let gear_col = db.collection::<CyberGearInstance>(collections::CYBER_GEAR_INSTANCES);
+        let gear_col = state.cyber_gear_instances();
         let gear = CyberGearInstance {
             gear_instance_id: "gear_e2e_1".to_string(),
             user_id: uid.to_string(),
@@ -461,7 +488,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .is_some());
 
         // 5. squad_presets
-        let squads = db.collection::<SquadPreset>(collections::SQUAD_PRESETS);
+        let squads = state.squad_presets();
         let squad = SquadPreset {
             user_id: uid.to_string(),
             preset_id: "preset_e2e_1".to_string(),
@@ -485,7 +512,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .is_some());
 
         // 6. campaign_progress
-        let campaign = db.collection::<CampaignProgress>(collections::CAMPAIGN_PROGRESS);
+        let campaign = state.campaign_progress();
         let progress = CampaignProgress {
             user_id: uid.to_string(),
             stage_id: "ch1_s01".to_string(),
@@ -513,7 +540,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .is_some());
 
         // 7. battle_sessions
-        let battles = db.collection::<BattleSession>(collections::BATTLE_SESSIONS);
+        let battles = state.battle_sessions();
         let battle = BattleSession {
             session_id: "sess_e2e_rt".to_string(),
             user_id: uid.to_string(),
@@ -552,7 +579,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         assert!(CombatVerb::Strike != CombatVerb::Hack);
 
         // 8. promo_redemptions
-        let promos = db.collection::<PromoRedemption>(collections::PROMO_REDEMPTIONS);
+        let promos = state.promo_redemptions();
         let promo = PromoRedemption {
             user_id: uid.to_string(),
             code: "E2ECODE".to_string(),

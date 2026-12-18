@@ -1,7 +1,10 @@
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{FromRequest, Request};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use mongodb::error::{ErrorKind, WriteFailure};
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 use thiserror::Error;
 use utoipa::ToSchema;
@@ -54,6 +57,9 @@ pub enum AppError {
     #[error("serialization error: {0}")]
     Serialization(#[from] mongodb::bson::ser::Error),
 
+    #[error("deserialization error: {0}")]
+    Deserialization(#[from] mongodb::bson::de::Error),
+
     #[error("internal error: {0}")]
     Internal(String),
 }
@@ -100,6 +106,14 @@ impl AppError {
                     "Failed to serialize data".to_string(),
                 )
             }
+            Self::Deserialization(err) => {
+                tracing::error!(error = %err, "BSON deserialization failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "DESERIALIZATION_ERROR",
+                    "Failed to deserialize data".to_string(),
+                )
+            }
             Self::Internal(msg) => {
                 tracing::error!(detail = %msg, "Internal server error");
                 (
@@ -122,11 +136,66 @@ impl IntoResponse for AppError {
     }
 }
 
+impl From<JsonRejection> for AppError {
+    fn from(rejection: JsonRejection) -> Self {
+        match rejection {
+            JsonRejection::JsonDataError(err) => Self::Validation(err.body_text()),
+            other => Self::BadRequest(other.body_text()),
+        }
+    }
+}
+
+impl From<PathRejection> for AppError {
+    fn from(rejection: PathRejection) -> Self {
+        Self::BadRequest(rejection.body_text())
+    }
+}
+
+impl From<QueryRejection> for AppError {
+    fn from(rejection: QueryRejection) -> Self {
+        Self::BadRequest(rejection.body_text())
+    }
+}
+
+/// JSON extractor/responder that maps Axum JSON rejections into [`AppError`]'s envelope.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AppJson<T>(pub T);
+
+impl<S, T> FromRequest<S> for AppJson<T>
+where
+    T: DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let Json(value) = Json::<T>::from_request(req, state).await?;
+        Ok(Self(value))
+    }
+}
+
+impl<T> IntoResponse for AppJson<T>
+where
+    T: Serialize,
+{
+    fn into_response(self) -> Response {
+        Json(self.0).into_response()
+    }
+}
+
 fn is_duplicate_key_error(err: &mongodb::error::Error) -> bool {
     match err.kind.as_ref() {
         ErrorKind::Write(WriteFailure::WriteError(write_err)) => {
             write_err.code == MONGO_DUPLICATE_KEY_CODE
         }
+        ErrorKind::InsertMany(insert_many_err) => insert_many_err
+            .write_errors
+            .as_ref()
+            .is_some_and(|errs| errs.iter().any(|we| we.code == MONGO_DUPLICATE_KEY_CODE)),
+        ErrorKind::BulkWrite(bulk_err) => bulk_err
+            .write_errors
+            .values()
+            .any(|write_err| write_err.code == MONGO_DUPLICATE_KEY_CODE),
         ErrorKind::Command(cmd_err) => cmd_err.code == MONGO_DUPLICATE_KEY_CODE,
         _ => false,
     }
@@ -134,8 +203,13 @@ fn is_duplicate_key_error(err: &mongodb::error::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use axum::body::to_bytes;
+    use axum::body::{to_bytes, Body};
+    use axum::http::{header, Method, Request};
+    use axum::routing::post;
+    use axum::Router;
+    use serde::Deserialize;
     use serde_json::Value;
+    use tower::ServiceExt;
 
     use super::*;
 
@@ -215,5 +289,97 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("secret stack trace"));
+    }
+
+    #[tokio::test]
+    async fn database_and_bson_errors_redact_details_and_return_structured_envelope() {
+        let db_err = mongodb::error::Error::custom("internal mongo socket detail");
+        let (status, json) = extract_error_response(AppError::from(db_err)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json["error"]["code"], "DATABASE_ERROR");
+        assert_eq!(
+            json["error"]["message"],
+            "An internal database error occurred"
+        );
+
+        let ser_err = mongodb::bson::ser::Error::InvalidCString("bad\0key".to_string());
+        let (status, json) = extract_error_response(AppError::from(ser_err)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json["error"]["code"], "SERIALIZATION_ERROR");
+        assert_eq!(json["error"]["message"], "Failed to serialize data");
+
+        let de_err: mongodb::bson::de::Error =
+            mongodb::bson::from_document::<i32>(mongodb::bson::doc! { "not_an_int": true })
+                .unwrap_err();
+        let (status, json) = extract_error_response(AppError::from(de_err)).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json["error"]["code"], "DESERIALIZATION_ERROR");
+        assert_eq!(json["error"]["message"], "Failed to deserialize data");
+    }
+
+    #[derive(Debug, Deserialize, Serialize)]
+    struct TestPayload {
+        operative_id: String,
+        level: u32,
+    }
+
+    fn json_test_router() -> Router {
+        Router::new().route(
+            "/echo",
+            post(|AppJson(payload): AppJson<TestPayload>| async move { AppJson(payload) }),
+        )
+    }
+
+    #[tokio::test]
+    async fn app_json_extracts_valid_payload_and_maps_rejections_to_envelope() {
+        let valid_req = Request::builder()
+            .method(Method::POST)
+            .uri("/echo")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"operative_id":"op_1","level":10}"#))
+            .unwrap();
+        let valid_res = json_test_router().oneshot(valid_req).await.unwrap();
+        assert_eq!(valid_res.status(), StatusCode::OK);
+
+        // Missing Content-Type -> 400 BAD_REQUEST
+        let no_ct_req = Request::builder()
+            .method(Method::POST)
+            .uri("/echo")
+            .body(Body::from(r#"{"operative_id":"op_1","level":10}"#))
+            .unwrap();
+        let no_ct_res = json_test_router().oneshot(no_ct_req).await.unwrap();
+        assert_eq!(no_ct_res.status(), StatusCode::BAD_REQUEST);
+        let no_ct_json: Value =
+            serde_json::from_slice(&to_bytes(no_ct_res.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(no_ct_json["error"]["code"], "BAD_REQUEST");
+
+        // Malformed JSON syntax -> 400 BAD_REQUEST
+        let syntax_req = Request::builder()
+            .method(Method::POST)
+            .uri("/echo")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"operative_id": "#))
+            .unwrap();
+        let syntax_res = json_test_router().oneshot(syntax_req).await.unwrap();
+        assert_eq!(syntax_res.status(), StatusCode::BAD_REQUEST);
+        let syntax_json: Value =
+            serde_json::from_slice(&to_bytes(syntax_res.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(syntax_json["error"]["code"], "BAD_REQUEST");
+
+        // Schema/type mismatch -> 422 VALIDATION_ERROR
+        let schema_req = Request::builder()
+            .method(Method::POST)
+            .uri("/echo")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"operative_id":"op_1","level":"bad"}"#))
+            .unwrap();
+        let schema_res = json_test_router().oneshot(schema_req).await.unwrap();
+        assert_eq!(schema_res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let schema_json: Value =
+            serde_json::from_slice(&to_bytes(schema_res.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(schema_json["error"]["code"], "VALIDATION_ERROR");
     }
 }
