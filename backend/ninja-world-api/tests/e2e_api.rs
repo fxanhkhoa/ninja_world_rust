@@ -114,7 +114,6 @@ fn sample_account(user_id: &str, auth_links: Vec<AuthLink>) -> PlayerAccount {
         settings_json: PlayerSettings::default(),
         b_completed_ftue: false,
         status: AccountStatus::Active,
-        password_hash: None,
         refresh_token_version: 1,
         created_at: now,
         updated_at: now,

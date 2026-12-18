@@ -1,6 +1,3 @@
-use argon2::password_hash::rand_core::OsRng;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use argon2::Argon2;
 use axum::extract::{FromRef, FromRequestParts};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
@@ -13,9 +10,6 @@ use utoipa::ToSchema;
 use crate::config::AppConfig;
 use crate::db::AppState;
 use crate::error::{AppError, AppResult};
-
-/// Minimum allowed length for user passwords hashed with Argon2id.
-pub const MIN_PASSWORD_LEN: usize = 8;
 
 /// Discriminator embedded in JWT claims so refresh tokens cannot be used as access tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -202,50 +196,6 @@ fn verify_token(token: &str, expected_type: TokenType, secret: &str) -> AppResul
     Ok(claims)
 }
 
-/// Hashes a plaintext password using Argon2id and a CSPRNG salt (`OsRng`).
-pub fn hash_password(password: &str) -> AppResult<String> {
-    if password.chars().count() < MIN_PASSWORD_LEN {
-        return Err(AppError::Validation(format!(
-            "Password must be at least {MIN_PASSWORD_LEN} characters long"
-        )));
-    }
-
-    let salt = SaltString::generate(&mut OsRng);
-    let hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .map_err(|err| AppError::Internal(format!("Password hashing failed: {err}")))?;
-
-    Ok(hash.to_string())
-}
-
-/// Verifies a plaintext password against a stored Argon2id PHC hash string.
-pub fn verify_password(password: &str, password_hash: &str) -> AppResult<bool> {
-    let parsed_hash = PasswordHash::new(password_hash)
-        .map_err(|err| AppError::Internal(format!("Stored password hash is invalid: {err}")))?;
-
-    match Argon2::default().verify_password(password.as_bytes(), &parsed_hash) {
-        Ok(()) => Ok(true),
-        Err(argon2::password_hash::Error::Password) => Ok(false),
-        Err(err) => Err(AppError::Internal(format!(
-            "Password verification failed: {err}"
-        ))),
-    }
-}
-
-/// Offloads Argon2id hashing to Tokio's blocking thread pool so async workers are not stalled.
-pub async fn hash_password_async(password: String) -> AppResult<String> {
-    tokio::task::spawn_blocking(move || hash_password(&password))
-        .await
-        .map_err(|err| AppError::Internal(format!("Password hash task failed: {err}")))?
-}
-
-/// Offloads Argon2id verification to Tokio's blocking thread pool.
-pub async fn verify_password_async(password: String, password_hash: String) -> AppResult<bool> {
-    tokio::task::spawn_blocking(move || verify_password(&password, &password_hash))
-        .await
-        .map_err(|err| AppError::Internal(format!("Password verify task failed: {err}")))?
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -374,32 +324,6 @@ mod tests {
         assert!(matches!(
             verify_refresh_token(&pair.access_token, &cfg),
             Err(AppError::Unauthorized(_))
-        ));
-    }
-
-    #[tokio::test]
-    async fn argon2_hashes_verifies_rejects_short_and_works_async() {
-        assert!(matches!(
-            hash_password("short7"),
-            Err(AppError::Validation(_))
-        ));
-
-        let hash1 = hash_password_async("CyberNinja#2099".to_string())
-            .await
-            .expect("hash password");
-        let hash2 = hash_password("CyberNinja#2099").expect("hash password sync");
-        assert!(hash1.starts_with("$argon2id$"));
-        assert_ne!(hash1, hash2);
-
-        assert!(
-            verify_password_async("CyberNinja#2099".to_string(), hash1.clone())
-                .await
-                .expect("verify ok")
-        );
-        assert!(!verify_password("WrongPassword!", &hash1).expect("verify mismatch"));
-        assert!(matches!(
-            verify_password("CyberNinja#2099", "not-a-valid-phc-hash"),
-            Err(AppError::Internal(_))
         ));
     }
 

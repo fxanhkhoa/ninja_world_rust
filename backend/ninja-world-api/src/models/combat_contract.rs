@@ -199,7 +199,6 @@ mod tests {
 
         let providers = [
             (AuthProvider::Guest, "\"guest\""),
-            (AuthProvider::Email, "\"email\""),
             (AuthProvider::GooglePlay, "\"google_play\""),
             (AuthProvider::Apple, "\"apple\""),
             (AuthProvider::Steam, "\"steam\""),

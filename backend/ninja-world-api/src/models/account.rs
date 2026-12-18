@@ -2,12 +2,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// Supported identity providers for account authentication and cross-platform linking.
+/// Supported identity providers for guest play and social/platform OAuth linking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AuthProvider {
     Guest,
-    Email,
     GooglePlay,
     Apple,
     Steam,
@@ -24,7 +23,7 @@ pub enum AccountStatus {
     PendingDeletion,
 }
 
-/// External or credential identity linked to a [`PlayerAccount`].
+/// External social/platform identity linked to a [`PlayerAccount`].
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AuthLink {
     pub provider: AuthProvider,
@@ -118,8 +117,6 @@ pub struct PlayerAccount {
     pub settings_json: PlayerSettings,
     pub b_completed_ftue: bool,
     pub status: AccountStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub password_hash: Option<String>,
     pub refresh_token_version: u32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -166,7 +163,6 @@ mod tests {
             settings_json: PlayerSettings::default(),
             b_completed_ftue: false,
             status: AccountStatus::Active,
-            password_hash: None,
             refresh_token_version: 1,
             created_at: now,
             updated_at: now,
@@ -175,7 +171,6 @@ mod tests {
 
         let json_val = serde_json::to_value(&guest).unwrap();
         assert!(json_val.get("auth_links").is_none());
-        assert!(json_val.get("password_hash").is_none());
         assert!(json_val.get("last_login_at").is_none());
         assert_eq!(json_val["b_completed_ftue"], false);
         assert_eq!(json_val["settings_json"]["battle_prefs"]["speed"], 1);
@@ -227,7 +222,6 @@ mod tests {
             settings_json: settings,
             b_completed_ftue: true,
             status: AccountStatus::Active,
-            password_hash: None,
             refresh_token_version: 3,
             created_at: now,
             updated_at: now,
