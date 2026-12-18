@@ -184,6 +184,6 @@ All enums and structs serialize in **`snake_case`** to match UE 5.8 `INPUT_CONTR
 - **`CombatVerb`** (7 verbs): `strike`, `displace`, `trigger`, `chain`, `stealth`, `craft`, `execute`
 - **`GearSlot`** (6 slots): `plasma_blade`, `stealth_rig`, `neural_visor`, `thruster_boots`, `cyber_implant`, `protocol_core`
 - **`GearRarity`** (5 tiers): `standard`, `prototype`, `military`, `syndicate`, `void_tech`
-- **`AuthProvider`** (6 providers): `guest`, `email`, `google_play`, `apple`, `steam`, `epic`
+- **`AuthProvider`** (5 providers): `guest`, `google_play`, `apple`, `steam`, `epic`
 - **`CombatInputContract`**: Server-issued deterministic battle payload (`stage_id`, `team_abcd`, `enemy_efgh`, `battle_prefs`, `expected_seed_salt`, `issued_at`)
 - **`CombatOutputContract`**: Client-submitted encounter telemetry (`outcome_evaluation`, `performance_telemetry`, `combat_analytics`, `replay_seed`)

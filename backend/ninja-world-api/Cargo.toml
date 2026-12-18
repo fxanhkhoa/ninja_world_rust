@@ -20,6 +20,7 @@ dotenvy = "0.15"
 thiserror = "2"
 utoipa = { version = "6", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
