@@ -5,15 +5,18 @@ pub mod gear;
 pub mod hero;
 pub mod squad;
 
-pub use account::{AccountStatus, AuthLink, AuthProvider, PlayerAccount, PlayerWallet, PromoRedemption};
-pub use campaign::{CampaignProgress, StageDifficulty, StageStarObjectives};
+pub use account::{
+    AccountStatus, AuthLink, AuthProvider, BattlePrefs, PlayerAccount, PlayerSettings,
+    PromoRedemption,
+};
+pub use campaign::{CampaignProgress, StageDefinition, StageMasteryCriteria};
 pub use combat_contract::{
-    BattleOutcome, BattleRewardGrant, BattleSession, BattleStatus, CombatActionRecord,
-    CombatInputContract, CombatModifier, CombatOutputContract, CombatTeam, CombatVerb,
-    CombatantSnapshot, GridCoord, UnitFinalState,
+    BattleSession, BattleStatus, CombatInputContract, CombatOutputContract, CombatVerb,
+    CompiledOperativePayload, LootReward, OperativeCombatAnalytics, OutcomeEvaluation,
+    OutcomeStatus, PerformanceTelemetry,
 };
-pub use gear::{CyberGearInstance, GearRarity, GearSlot, GearStatRoll, StatType};
-pub use hero::{
-    ClanAffiliation, CustomHeroProfile, HeroAppearance, OperativeInstance, OperativeRole, StatBlock,
+pub use gear::{
+    gear_sets, CyberGearInstance, GearForgeRecipe, GearRarity, GearSlot, GearSubStat, StatType,
 };
-pub use squad::{FormationPosition, SquadPreset, SquadSlotAssignment};
+pub use hero::{CustomHeroProfile, OperativeArchetype, OperativeInstance, StatBlock};
+pub use squad::{FormationPosition, SquadPreset};

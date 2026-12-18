@@ -19,11 +19,12 @@ use ninja_world_api::config::AppConfig;
 use ninja_world_api::db::{collections, connect_mongo, ensure_indexes, AppState};
 use ninja_world_api::error::AppError;
 use ninja_world_api::models::{
-    AccountStatus, AuthLink, AuthProvider, BattleSession, BattleStatus, CampaignProgress,
-    ClanAffiliation, CombatInputContract, CombatVerb, CustomHeroProfile, CyberGearInstance,
-    FormationPosition, GearRarity, GearSlot, GearStatRoll, HeroAppearance, OperativeInstance,
-    OperativeRole, PlayerAccount, PlayerWallet, PromoRedemption, SquadPreset, SquadSlotAssignment,
-    StageDifficulty, StageStarObjectives, StatBlock, StatType,
+    gear_sets, AccountStatus, AuthLink, AuthProvider, BattlePrefs, BattleSession, BattleStatus,
+    CampaignProgress, CombatInputContract, CombatOutputContract, CombatVerb, CustomHeroProfile,
+    CyberGearInstance, FormationPosition, GearRarity, GearSlot, GearSubStat, OperativeArchetype,
+    OperativeCombatAnalytics, OperativeInstance, OutcomeEvaluation, OutcomeStatus,
+    PerformanceTelemetry, PlayerAccount, PlayerSettings, PromoRedemption, SquadPreset, StatBlock,
+    StatType,
 };
 
 fn e2e_mongo_uri() -> String {
@@ -79,17 +80,15 @@ where
 
 fn sample_stats() -> StatBlock {
     StatBlock {
-        max_hp: 1200,
-        attack: 220,
-        defense: 110,
-        speed: 130,
+        max_hp: 380,
+        atk: 46,
+        def: 70,
+        spd: 89,
         crit_rate: 0.2,
         crit_damage: 1.75,
-        evasion: 0.12,
-        accuracy: 0.95,
-        stealth: 45,
-        cyber_power: 150,
-        max_energy: 100,
+        energy_gain: 1.0,
+        penetration: 0.12,
+        starting_energy: 50,
     }
 }
 
@@ -97,24 +96,38 @@ fn sample_account(user_id: &str, auth_links: Vec<AuthLink>) -> PlayerAccount {
     let now = Utc::now();
     PlayerAccount {
         user_id: user_id.to_string(),
-        callsign: format!("Ninja_{user_id}"),
-        status: AccountStatus::Active,
-        account_level: 1,
-        account_xp: 0,
-        wallet: PlayerWallet {
-            credits: 1000,
-            cyber_cores: 50,
-            neural_shards: 10,
-            stamina: 120,
-            stamina_max: 120,
-            stamina_updated_at: now,
-        },
         auth_links,
+        operative_name: format!("Ninja_{user_id}"),
+        level: 1,
+        xp: 0,
+        current_stamina: 120,
+        max_stamina: 120,
+        last_stamina_timestamp: now,
+        credits: 1000,
+        cyber_cores: 50,
+        cyber_parts: 100,
+        blueprints: 2,
+        trigger_chips: 4,
+        settings_json: PlayerSettings::default(),
+        b_completed_ftue: false,
+        status: AccountStatus::Active,
         password_hash: None,
         refresh_token_version: 1,
         created_at: now,
         updated_at: now,
         last_login_at: None,
+    }
+}
+
+fn sample_input_contract(stage_id: &str, issued_at: chrono::DateTime<Utc>) -> CombatInputContract {
+    CombatInputContract {
+        contract_version: "1.0.0".to_string(),
+        stage_id: stage_id.to_string(),
+        team_abcd: vec![],
+        enemy_efgh: vec![],
+        battle_prefs: BattlePrefs::default(),
+        expected_seed_salt: "0xdeadbeef01".to_string(),
+        issued_at,
     }
 }
 
@@ -330,27 +343,13 @@ async fn e2e_indexes_and_uniqueness_constraints_across_all_8_collections() {
         let session = BattleSession {
             session_id: "sess_dup_1".to_string(),
             user_id: "guest_1".to_string(),
-            stage_id: "ch1_s01".to_string(),
+            stage_id: "sector_01_stage_1.1".to_string(),
             preset_id: "preset_1".to_string(),
-            status: BattleStatus::Pending,
-            input_contract: CombatInputContract {
-                contract_version: "1.0.0".to_string(),
-                session_id: "sess_dup_1".to_string(),
-                user_id: "guest_1".to_string(),
-                stage_id: "ch1_s01".to_string(),
-                difficulty: StageDifficulty::Story,
-                rng_seed: 12345,
-                turn_limit: 10,
-                map_id: "alley_01".to_string(),
-                player_squad: vec![],
-                enemy_wave_units: vec![],
-                environment_modifiers: vec![],
-                issued_at: now,
-                expires_at: now,
-            },
+            status: BattleStatus::Active,
+            expected_seed_salt: "0xdeadbeef01".to_string(),
+            input_contract: sample_input_contract("sector_01_stage_1.1", now),
             output_contract: None,
             rewards_granted: None,
-            validation_notes: None,
             created_at: now,
             updated_at: now,
             completed_at: None,
@@ -391,58 +390,57 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
 
         // 2. custom_hero_profiles
         let heroes = state.custom_hero_profiles();
-        let hero = CustomHeroProfile {
+        let mut raiden = CustomHeroProfile {
             user_id: uid.to_string(),
-            hero_name: "Zero".to_string(),
-            title: "Cyber Ronin".to_string(),
-            clan: ClanAffiliation::Kurogane,
-            role: OperativeRole::Assassin,
-            appearance: HeroAppearance {
-                body_preset_id: "body_01".to_string(),
-                head_preset_id: "head_01".to_string(),
-                hair_style_id: "hair_01".to_string(),
-                visor_id: "visor_01".to_string(),
-                cloak_id: "cloak_01".to_string(),
-                primary_color_hex: "#111111".to_string(),
-                accent_emissive_hex: "#00FFAA".to_string(),
-                voice_pack_id: "voice_01".to_string(),
-            },
-            level: 5,
+            operative_id: "raiden".to_string(),
+            display_name: "KAGE-01 // RAIDEN".to_string(),
+            level: 24,
             xp: 1200,
-            skill_points_available: 2,
-            unlocked_talent_ids: vec!["dash_mastery".to_string()],
-            equipped_gear_ids: BTreeMap::from([(GearSlot::PrimaryWeapon, "gear_e2e_1".to_string())]),
+            cosmetic_shader_id: "neon_cyan".to_string(),
+            visor_style_id: "visor_01".to_string(),
+            plasma_blade_variant_id: "blade_01".to_string(),
+            unlocked_skill_nodes: vec!["node_shadow_step".to_string()],
+            equipped_trigger_protocols: vec!["proto_ignite_displace".to_string()],
+            starter_combo_sequence: vec![CombatVerb::Strike, CombatVerb::Displace],
+            gear_ids: Default::default(),
             base_stats: sample_stats(),
             created_at: now,
             updated_at: now,
         };
-        heroes.insert_one(hero).await.expect("insert hero");
+        raiden.set_equipped_gear(GearSlot::PlasmaBlade, Some("gear_e2e_1".to_string()));
+        heroes.insert_one(raiden).await.expect("insert hero");
         let fetched_hero = heroes
             .find_one(doc! { "user_id": uid })
             .await
             .expect("find hero")
             .expect("hero exists");
-        assert_eq!(fetched_hero.hero_name, "Zero");
+        assert_eq!(fetched_hero.display_name, "KAGE-01 // RAIDEN");
+        assert_eq!(
+            fetched_hero.equipped_gear(GearSlot::PlasmaBlade),
+            Some("gear_e2e_1")
+        );
 
         // 3. operative_instances
         let operatives = state.operative_instances();
         let operative = OperativeInstance {
             user_id: uid.to_string(),
-            operative_id: "op_e2e_1".to_string(),
-            template_id: "tpl_ninja".to_string(),
-            codename: "Kitsune".to_string(),
-            role: OperativeRole::Saboteur,
-            clan: ClanAffiliation::NeonLotus,
+            operative_id: "reiko".to_string(),
+            display_name: "REIKO".to_string(),
+            archetype: OperativeArchetype::Infiltrator,
             rarity: GearRarity::Military,
-            star_rank: 4,
-            level: 8,
+            rank_stars: 4,
+            level: 24,
             xp: 3100,
-            ascension_rank: 1,
-            affinity_level: 3,
-            is_custom_hero: false,
-            skill_levels: BTreeMap::from([("smoke_bomb".to_string(), 2)]),
-            equipped_gear_ids: BTreeMap::new(),
-            base_stats: sample_stats(),
+            skill_levels: BTreeMap::from([("shuriken_burst".to_string(), 2)]),
+            gear_ids: Default::default(),
+            base_hp: 340,
+            base_atk: 54,
+            base_def: 48,
+            base_spd: 98,
+            reactive_trigger_verb: CombatVerb::Chain,
+            reactive_trigger_desc: "Follows up on Displace".to_string(),
+            passive_synergy_desc: "+12% Squad SPD".to_string(),
+            ultimate_name: "Phantom Sever".to_string(),
             recruited_at: now,
             updated_at: now,
         };
@@ -451,7 +449,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .await
             .expect("insert operative");
         assert!(operatives
-            .find_one(doc! { "user_id": uid, "operative_id": "op_e2e_1" })
+            .find_one(doc! { "user_id": uid, "operative_id": "reiko" })
             .await
             .expect("find operative")
             .is_some());
@@ -459,30 +457,28 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         // 4. cyber_gear_instances
         let gear_col = state.cyber_gear_instances();
         let gear = CyberGearInstance {
-            gear_instance_id: "gear_e2e_1".to_string(),
+            gear_id: "gear_e2e_1".to_string(),
             user_id: uid.to_string(),
-            template_id: "tpl_katana".to_string(),
-            display_name: "Neon Edge".to_string(),
-            slot: GearSlot::PrimaryWeapon,
+            display_name: "Ghost Plasma Blade".to_string(),
+            slot: GearSlot::PlasmaBlade,
+            set_id: Some(gear_sets::GHOST_PROTOCOL.to_string()),
             rarity: GearRarity::Prototype,
-            level: 3,
-            max_level: 15,
-            enhancement_xp: 250,
-            primary_stat: GearStatRoll {
-                stat: StatType::Attack,
-                flat_value: 75.0,
-                percent_bonus: 0.05,
-            },
-            sub_stats: vec![],
-            set_bonus_id: None,
-            owner_operative_id: Some("op_e2e_1".to_string()),
-            locked: false,
+            enhance_level: 6,
+            main_stat_type: StatType::Atk,
+            main_stat_value: 75.0,
+            sub_stats: vec![GearSubStat {
+                stat_type: StatType::Spd,
+                value: 6.0,
+            }],
+            owner_operative_id: Some("raiden".to_string()),
+            is_locked: false,
+            is_favorite: true,
             acquired_at: now,
             updated_at: now,
         };
         gear_col.insert_one(gear).await.expect("insert gear");
         assert!(gear_col
-            .find_one(doc! { "user_id": uid, "owner_operative_id": "op_e2e_1" })
+            .find_one(doc! { "user_id": uid, "owner_operative_id": "raiden" })
             .await
             .expect("find gear")
             .is_some());
@@ -492,15 +488,24 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         let squad = SquadPreset {
             user_id: uid.to_string(),
             preset_id: "preset_e2e_1".to_string(),
-            name: "Main Squad".to_string(),
+            preset_name: "Main Squad".to_string(),
             is_active: true,
-            members: vec![SquadSlotAssignment {
-                slot_index: 0,
-                operative_id: "op_e2e_1".to_string(),
-                is_leader: true,
-                position: FormationPosition { row: 0, col: 0 },
-            }],
-            tactical_protocol_id: None,
+            slot_a_raiden_id: "raiden".to_string(),
+            slots_bcd: [Some("reiko".to_string()), None, None],
+            formation_positions: [
+                FormationPosition {
+                    x: 1,
+                    y: 2,
+                    turn_priority: 1,
+                },
+                FormationPosition {
+                    x: 2,
+                    y: 1,
+                    turn_priority: 2,
+                },
+                FormationPosition::default(),
+                FormationPosition::default(),
+            ],
             created_at: now,
             updated_at: now,
         };
@@ -515,18 +520,11 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         let campaign = state.campaign_progress();
         let progress = CampaignProgress {
             user_id: uid.to_string(),
-            stage_id: "ch1_s01".to_string(),
-            chapter_id: "ch1".to_string(),
-            difficulty: StageDifficulty::Tactical,
+            sector_id: "sector_01".to_string(),
+            stage_id: "sector_01_stage_1.3".to_string(),
             unlocked: true,
-            cleared: true,
-            stars_earned: 3,
-            objectives: StageStarObjectives {
-                cleared: true,
-                no_operative_downed: true,
-                within_turn_limit: true,
-            },
-            best_turn_count: Some(4),
+            best_stars: 3,
+            best_combo_chain: 12,
             clear_count: 1,
             first_cleared_at: Some(now),
             last_attempted_at: Some(now),
@@ -534,7 +532,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         };
         campaign.insert_one(progress).await.expect("insert campaign");
         assert!(campaign
-            .find_one(doc! { "user_id": uid, "stage_id": "ch1_s01" })
+            .find_one(doc! { "user_id": uid, "stage_id": "sector_01_stage_1.3" })
             .await
             .expect("find campaign")
             .is_some());
@@ -544,30 +542,38 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
         let battle = BattleSession {
             session_id: "sess_e2e_rt".to_string(),
             user_id: uid.to_string(),
-            stage_id: "ch1_s01".to_string(),
+            stage_id: "sector_01_stage_1.3".to_string(),
             preset_id: "preset_e2e_1".to_string(),
-            status: BattleStatus::InProgress,
-            input_contract: CombatInputContract {
+            status: BattleStatus::Completed,
+            expected_seed_salt: "0xdeadbeef01".to_string(),
+            input_contract: sample_input_contract("sector_01_stage_1.3", now),
+            output_contract: Some(CombatOutputContract {
                 contract_version: "1.0.0".to_string(),
-                session_id: "sess_e2e_rt".to_string(),
-                user_id: uid.to_string(),
-                stage_id: "ch1_s01".to_string(),
-                difficulty: StageDifficulty::Tactical,
-                rng_seed: 98765,
-                turn_limit: 12,
-                map_id: "shinjuku_sector_7".to_string(),
-                player_squad: vec![],
-                enemy_wave_units: vec![],
-                environment_modifiers: vec![],
-                issued_at: now,
-                expires_at: now,
-            },
-            output_contract: None,
+                outcome_evaluation: OutcomeEvaluation {
+                    status: OutcomeStatus::Victory,
+                    stars_earned: 3,
+                },
+                performance_telemetry: PerformanceTelemetry {
+                    max_combo_chain: 12,
+                    turns_taken: 4,
+                    unbroken_rhythm_bonus: true,
+                    surviving_operatives: 4,
+                },
+                combat_analytics: vec![OperativeCombatAnalytics {
+                    operative_id: "raiden".to_string(),
+                    display_name: "KAGE-01 // RAIDEN".to_string(),
+                    damage_dealt: 1850,
+                    triggers_ignited: 3,
+                    synergy_chains: 2,
+                    ultimates_cast: 1,
+                    verbs_used: BTreeMap::from([(CombatVerb::Strike, 3)]),
+                }],
+                replay_seed: "0xdeadbeef01_e2e".to_string(),
+            }),
             rewards_granted: None,
-            validation_notes: None,
             created_at: now,
             updated_at: now,
-            completed_at: None,
+            completed_at: Some(now),
         };
         battles.insert_one(battle).await.expect("insert battle");
         let fetched_battle = battles
@@ -575,8 +581,11 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             .await
             .expect("find battle")
             .expect("battle exists");
-        assert_eq!(fetched_battle.input_contract.rng_seed, 98765);
-        assert!(CombatVerb::Strike != CombatVerb::Hack);
+        assert_eq!(fetched_battle.status, BattleStatus::Completed);
+        assert_eq!(
+            fetched_battle.output_contract.unwrap().replay_seed,
+            "0xdeadbeef01_e2e"
+        );
 
         // 8. promo_redemptions
         let promos = state.promo_redemptions();
