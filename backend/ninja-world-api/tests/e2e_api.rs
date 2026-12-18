@@ -6,6 +6,8 @@ use std::time::Duration;
 use axum::body::to_bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::{Json, Router};
 use chrono::Utc;
 use mongodb::bson::{doc, Document};
 use mongodb::options::ClientOptions;
@@ -18,6 +20,7 @@ use ninja_world_api::app::{build_router, HealthResponse};
 use ninja_world_api::config::AppConfig;
 use ninja_world_api::db::{collections, connect_mongo, ensure_indexes, AppState};
 use ninja_world_api::error::AppError;
+use ninja_world_api::middleware::{issue_token_pair, AuthUser};
 use ninja_world_api::models::{
     gear_sets, AccountStatus, AuthLink, AuthProvider, BattlePrefs, BattleSession, BattleStatus,
     CampaignProgress, CombatInputContract, CombatOutputContract, CombatVerb, CustomHeroProfile,
@@ -167,6 +170,84 @@ async fn e2e_health_returns_503_envelope_when_mongo_unreachable() {
     let body: Value = res.json().await.expect("valid JSON error envelope");
     assert_eq!(body["error"]["code"], "SERVICE_UNAVAILABLE");
     assert_eq!(body["error"]["message"], "Database unavailable");
+
+    server_handle.abort();
+}
+
+#[tokio::test]
+async fn e2e_auth_user_extractor_over_live_http() {
+    let config = test_config(
+        "mongodb://127.0.0.1:27017".to_string(),
+        "ninja_world_auth_e2e".to_string(),
+    );
+    let pair = issue_token_pair("usr_e2e_auth_01", 2, &config).expect("issue token pair");
+
+    let client_options = ClientOptions::parse(&config.mongo_uri)
+        .await
+        .expect("valid uri");
+    let client = Client::with_options(client_options).expect("lazy client");
+    let state = AppState {
+        db: client.database(&config.mongo_db_name),
+        config: Arc::new(config),
+    };
+
+    let router = Router::new()
+        .route(
+            "/test/me",
+            get(|auth: AuthUser| async move { Json(serde_json::json!({ "user_id": auth.user_id })) }),
+        )
+        .with_state(state);
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind ephemeral port");
+    let addr = listener.local_addr().expect("local addr");
+    let server_handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let base_url = format!("http://{addr}");
+    let http = reqwest::Client::new();
+
+    // Valid Bearer access token -> 200 OK
+    let ok_res = http
+        .get(format!("{base_url}/test/me"))
+        .bearer_auth(&pair.access_token)
+        .send()
+        .await
+        .expect("request succeeds");
+    assert_eq!(ok_res.status(), reqwest::StatusCode::OK);
+    let ok_body: Value = ok_res.json().await.expect("valid JSON");
+    assert_eq!(ok_body["user_id"], "usr_e2e_auth_01");
+
+    // Missing Authorization -> 401 UNAUTHORIZED
+    let missing_res = http
+        .get(format!("{base_url}/test/me"))
+        .send()
+        .await
+        .expect("request succeeds");
+    assert_eq!(missing_res.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let missing_body: Value = missing_res.json().await.expect("error envelope");
+    assert_eq!(missing_body["error"]["code"], "UNAUTHORIZED");
+
+    // Malformed token -> 401 UNAUTHORIZED
+    let bad_res = http
+        .get(format!("{base_url}/test/me"))
+        .bearer_auth("invalid.jwt.token")
+        .send()
+        .await
+        .expect("request succeeds");
+    assert_eq!(bad_res.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    // Refresh token used as Bearer -> 401 UNAUTHORIZED
+    let refresh_res = http
+        .get(format!("{base_url}/test/me"))
+        .bearer_auth(&pair.refresh_token)
+        .send()
+        .await
+        .expect("request succeeds");
+    assert_eq!(refresh_res.status(), reqwest::StatusCode::UNAUTHORIZED);
+    let refresh_body: Value = refresh_res.json().await.expect("error envelope");
+    assert_eq!(refresh_body["error"]["code"], "UNAUTHORIZED");
 
     server_handle.abort();
 }
