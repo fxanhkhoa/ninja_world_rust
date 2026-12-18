@@ -19,6 +19,11 @@ use crate::routes::profile::{
     DeleteAccountResponse, ProfileResponse, RedeemPromoRequest, RedeemPromoResponse,
     UpdateSettingsRequest, UpdateSettingsResponse,
 };
+use crate::routes::squad::{
+    ListSquadPresetsResponse, SquadPresetWithSummary, UpsertSquadPresetRequest,
+    UpsertSquadPresetResponse,
+};
+use crate::services::{ActiveSetBonus, ChainLinkStatus, ChainSynergyReport};
 
 /// Compile-time OpenAPI 3.1 specification for the Ninja World API.
 #[derive(OpenApi)]
@@ -39,6 +44,8 @@ use crate::routes::profile::{
         crate::routes::profile::redeem_promo,
         crate::routes::profile::delete_account,
         crate::routes::patcher::get_patch_manifest,
+        crate::routes::squad::list_presets,
+        crate::routes::squad::upsert_preset,
     ),
     components(schemas(
         HealthResponse,
@@ -61,6 +68,13 @@ use crate::routes::profile::{
         PatchManifestResponse,
         PakPatchChunk,
         ServerRegion,
+        ListSquadPresetsResponse,
+        SquadPresetWithSummary,
+        UpsertSquadPresetRequest,
+        UpsertSquadPresetResponse,
+        ChainSynergyReport,
+        ChainLinkStatus,
+        ActiveSetBonus,
         PlayerAccount,
         AuthLink,
         AuthProvider,
@@ -87,7 +101,8 @@ use crate::routes::profile::{
         (name = "System", description = "Service health and diagnostics"),
         (name = "Auth", description = "Guest play, social OAuth, account linking, and JWT lifecycle"),
         (name = "Profile", description = "Player hydration, stamina regen, settings, promo redemption, and account deletion"),
-        (name = "Patcher", description = "UE 5.8 differential pak manifest and regional server discovery")
+        (name = "Patcher", description = "UE 5.8 differential pak manifest and regional server discovery"),
+        (name = "Squad", description = "4-hero tactical squad presets, formation validation, and chain synergy compilation")
     )
 )]
 pub struct ApiDoc;

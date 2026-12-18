@@ -36,6 +36,7 @@ use ninja_world_api::routes::patcher::PatchManifestResponse;
 use ninja_world_api::routes::profile::{
     DeleteAccountResponse, ProfileResponse, RedeemPromoResponse, UpdateSettingsResponse,
 };
+use ninja_world_api::routes::squad::{ListSquadPresetsResponse, UpsertSquadPresetResponse};
 
 fn e2e_mongo_uri() -> String {
     std::env::var("E2E_MONGO_URI")
@@ -1145,6 +1146,198 @@ async fn e2e_profile_stamina_regen_settings_promo_and_account_deletion() {
             .await
             .expect("post-delete profile");
         assert_eq!(post_delete_profile.status(), reqwest::StatusCode::NOT_FOUND);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_squad_presets_list_validate_and_upsert_persists_with_compiled_power() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Seed guest account
+        let auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("guest")
+            .json()
+            .await
+            .unwrap();
+
+        // 2. GET /v1/squad/presets returns seeded preset_01 with 4/4 chain and compiled power
+        let list_res = http
+            .get(format!("{base_url}/v1/squad/presets"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET /v1/squad/presets");
+        assert_eq!(list_res.status(), reqwest::StatusCode::OK);
+        let initial: ListSquadPresetsResponse = list_res.json().await.unwrap();
+        assert_eq!(initial.max_presets, 5);
+        assert_eq!(initial.presets.len(), 1);
+        assert_eq!(initial.presets[0].preset.preset_id, "preset_01");
+        assert_eq!(initial.presets[0].synergy.status_label, "4/4 ACTIVE");
+        assert_eq!(initial.presets[0].active_chain_links.len(), 3);
+        let campaign_power = initial.presets[0].squad_power;
+        assert!(campaign_power > 0);
+
+        let standard_positions = [
+            serde_json::json!({ "x": 1, "y": 1, "turn_priority": 1 }),
+            serde_json::json!({ "x": 2, "y": 1, "turn_priority": 2 }),
+            serde_json::json!({ "x": 0, "y": 2, "turn_priority": 3 }),
+            serde_json::json!({ "x": 2, "y": 2, "turn_priority": 4 }),
+        ];
+
+        // 3. Invalid or duplicate squad payloads must be rejected with 400 BAD_REQUEST
+        let invalid_cases = [
+            // Non-Raiden Slot A
+            serde_json::json!({
+                "preset_name": "Invalid Slot A",
+                "slot_a_raiden_id": "reiko",
+                "slots_bcd": ["reiko", "jinx", "xenon"],
+                "formation_positions": standard_positions,
+            }),
+            // Duplicate companion across B/C/D
+            serde_json::json!({
+                "preset_name": "Duplicate Slot",
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "reiko", "xenon"],
+                "formation_positions": standard_positions,
+            }),
+            // Unowned companion
+            serde_json::json!({
+                "preset_name": "Unowned Operative",
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "jinx", "kurogane_boss"],
+                "formation_positions": standard_positions,
+            }),
+            // Duplicate formation coordinate
+            serde_json::json!({
+                "preset_name": "Overlapping Tiles",
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "jinx", "xenon"],
+                "formation_positions": [
+                    { "x": 1, "y": 1, "turn_priority": 1 },
+                    { "x": 1, "y": 1, "turn_priority": 2 },
+                    { "x": 0, "y": 2, "turn_priority": 3 },
+                    { "x": 2, "y": 2, "turn_priority": 4 }
+                ],
+            }),
+            // Invalid turn priority
+            serde_json::json!({
+                "preset_name": "Bad Turn Priority",
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "jinx", "xenon"],
+                "formation_positions": [
+                    { "x": 1, "y": 1, "turn_priority": 1 },
+                    { "x": 2, "y": 1, "turn_priority": 2 },
+                    { "x": 0, "y": 2, "turn_priority": 3 },
+                    { "x": 2, "y": 2, "turn_priority": 9 }
+                ],
+            }),
+        ];
+
+        for bad_payload in invalid_cases {
+            let bad_res = http
+                .put(format!("{base_url}/v1/squad/presets/preset_01"))
+                .bearer_auth(&auth.access_token)
+                .json(&bad_payload)
+                .send()
+                .await
+                .expect("invalid preset put");
+            assert_eq!(bad_res.status(), reqwest::StatusCode::BAD_REQUEST);
+            let err_json: Value = bad_res.json().await.unwrap();
+            assert_eq!(err_json["error"]["code"], "BAD_REQUEST");
+        }
+
+        // 4. Upsert preset_boss_rush with broken chain order (xenon first) & is_active=true
+        let boss_rush_res = http
+            .put(format!("{base_url}/v1/squad/presets/preset_boss_rush"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "preset_name": "Kurogane Boss Rush",
+                "is_active": true,
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["xenon", "reiko", "jinx"],
+                "formation_positions": standard_positions,
+            }))
+            .send()
+            .await
+            .expect("upsert preset_boss_rush");
+        assert_eq!(boss_rush_res.status(), reqwest::StatusCode::OK);
+        let boss_rush: UpsertSquadPresetResponse = boss_rush_res.json().await.unwrap();
+        assert_eq!(boss_rush.preset.preset_id, "preset_boss_rush");
+        assert!(boss_rush.preset.is_active);
+        assert_eq!(boss_rush.synergy.status_label, "2/4 ACTIVE");
+        assert_eq!(boss_rush.active_chain_links.len(), 1);
+        assert!(boss_rush.squad_power < campaign_power);
+
+        // Verify persistence and exclusive is_active toggle via GET /v1/squad/presets
+        let after_list: ListSquadPresetsResponse = http
+            .get(format!("{base_url}/v1/squad/presets"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET /v1/squad/presets after upsert")
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(after_list.presets.len(), 2);
+        let p01 = after_list
+            .presets
+            .iter()
+            .find(|p| p.preset.preset_id == "preset_01")
+            .unwrap();
+        let p_rush = after_list
+            .presets
+            .iter()
+            .find(|p| p.preset.preset_id == "preset_boss_rush")
+            .unwrap();
+        assert!(!p01.preset.is_active);
+        assert!(p_rush.preset.is_active);
+
+        // 5. Fill up to 5 presets, then verify a 6th distinct preset is rejected with 400
+        for extra_id in ["preset_03", "preset_04", "preset_05"] {
+            let res = http
+                .put(format!("{base_url}/v1/squad/presets/{extra_id}"))
+                .bearer_auth(&auth.access_token)
+                .json(&serde_json::json!({
+                    "preset_name": format!("Squad {extra_id}"),
+                    "is_active": false,
+                    "slot_a_raiden_id": "raiden",
+                    "slots_bcd": ["reiko", "jinx", null],
+                    "formation_positions": standard_positions,
+                }))
+                .send()
+                .await
+                .expect("create extra preset");
+            assert_eq!(res.status(), reqwest::StatusCode::OK);
+        }
+
+        let sixth_res = http
+            .put(format!("{base_url}/v1/squad/presets/preset_06"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "preset_name": "Sixth Over Limit",
+                "is_active": false,
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "jinx", "xenon"],
+                "formation_positions": standard_positions,
+            }))
+            .send()
+            .await
+            .expect("6th preset over limit");
+        assert_eq!(sixth_res.status(), reqwest::StatusCode::BAD_REQUEST);
 
         server_handle.abort();
     })

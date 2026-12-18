@@ -51,7 +51,8 @@ ninja_world_rust/
                 ├── mod.rs
                 ├── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
                 ├── patcher.rs             # /v1/patch/manifest (UE 5.8 pak metadata + regions)
-                └── profile.rs             # /v1/profile, /v1/settings, /v1/promo/redeem, /v1/account
+                ├── profile.rs             # /v1/profile, /v1/settings, /v1/promo/redeem, /v1/account
+                └── squad.rs               # /v1/squad/presets, /v1/squad/presets/{preset_id}
             └── services/
                 ├── mod.rs
                 ├── stamina.rs             # Authoritative offline stamina regeneration calculator

@@ -43,7 +43,8 @@ pub fn build_router(state: AppState) -> Router {
     let v1_routes = Router::new()
         .nest("/auth", crate::routes::auth::router())
         .merge(crate::routes::profile::router())
-        .merge(crate::routes::patcher::router());
+        .merge(crate::routes::patcher::router())
+        .merge(crate::routes::squad::router());
 
     Router::new()
         .route("/", get(index))
@@ -430,6 +431,8 @@ mod tests {
         assert!(json["paths"]["/v1/promo/redeem"]["post"].is_object());
         assert!(json["paths"]["/v1/account"]["delete"].is_object());
         assert!(json["paths"]["/v1/patch/manifest"]["get"].is_object());
+        assert!(json["paths"]["/v1/squad/presets"]["get"].is_object());
+        assert!(json["paths"]["/v1/squad/presets/{preset_id}"]["put"].is_object());
         assert!(json["components"]["securitySchemes"]["bearer_auth"].is_object());
     }
 
