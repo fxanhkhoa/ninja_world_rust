@@ -589,11 +589,11 @@ pub(crate) async fn oauth_login(
     {
         ensure_account_active(&existing)?;
 
-        let now = Utc::now();
+        let now_str = rfc3339_timestamp(Utc::now());
         let updated = accounts
             .find_one_and_update(
                 doc! { "user_id": &existing.user_id },
-                doc! { "$set": { "last_login_at": now, "updated_at": now } },
+                doc! { "$set": { "last_login_at": &now_str, "updated_at": &now_str } },
             )
             .return_document(ReturnDocument::After)
             .await?
@@ -687,6 +687,7 @@ pub(crate) async fn link_provider(
     }
 
     let now = Utc::now();
+    let now_str = rfc3339_timestamp(now);
     let new_link = AuthLink {
         provider: identity.provider,
         provider_key: identity.provider_key,
@@ -701,7 +702,7 @@ pub(crate) async fn link_provider(
             doc! { "user_id": &auth.user_id },
             doc! {
                 "$push": { "auth_links": link_doc },
-                "$set": { "updated_at": now },
+                "$set": { "updated_at": &now_str },
             },
         )
         .return_document(ReturnDocument::After)
@@ -743,7 +744,7 @@ pub(crate) async fn refresh_token(
         .ok_or_else(|| AppError::Unauthorized("Invalid authentication token".to_string()))?;
     ensure_account_active(&existing)?;
 
-    let now = Utc::now();
+    let now_str = rfc3339_timestamp(Utc::now());
     let updated = accounts
         .find_one_and_update(
             doc! {
@@ -753,7 +754,7 @@ pub(crate) async fn refresh_token(
             },
             doc! {
                 "$inc": { "refresh_token_version": 1 },
-                "$set": { "updated_at": now },
+                "$set": { "updated_at": &now_str },
             },
         )
         .return_document(ReturnDocument::After)
@@ -788,14 +789,14 @@ pub(crate) async fn logout(
     State(state): State<AppState>,
     auth: AuthUser,
 ) -> AppResult<Json<LogoutResponse>> {
-    let now = Utc::now();
+    let now_str = rfc3339_timestamp(Utc::now());
     let updated = state
         .player_accounts()
         .find_one_and_update(
             doc! { "user_id": &auth.user_id },
             doc! {
                 "$inc": { "refresh_token_version": 1 },
-                "$set": { "updated_at": now },
+                "$set": { "updated_at": &now_str },
             },
         )
         .return_document(ReturnDocument::After)
@@ -806,6 +807,10 @@ pub(crate) async fn logout(
     Ok(Json(LogoutResponse {
         status: "logged_out".to_string(),
     }))
+}
+
+fn rfc3339_timestamp(dt: DateTime<Utc>) -> String {
+    dt.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
 }
 
 fn ensure_account_active(account: &PlayerAccount) -> AppResult<()> {
@@ -947,5 +952,33 @@ mod tests {
             parse_optional_guest_body(br#"{"operative_name":123}"#),
             Err(AppError::Validation(_))
         ));
+    }
+
+    #[test]
+    fn bson_set_timestamp_matches_player_account_deserialization() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 18, 12, 0, 0).unwrap();
+        let later = Utc.with_ymd_and_hms(2026, 12, 18, 13, 30, 15).unwrap();
+        let bundle = build_starter_seed("usr_ts_1".to_string(), "SHADOW".to_string(), vec![], now);
+
+        let mut account_doc = mongodb::bson::to_document(&bundle.account).unwrap();
+        let later_str = rfc3339_timestamp(later);
+        account_doc.insert("updated_at", later_str.clone());
+        account_doc.insert("last_login_at", later_str);
+
+        let link = AuthLink {
+            provider: AuthProvider::Steam,
+            provider_key: "steam:76561198000012345".to_string(),
+            provider_subject: "76561198000012345".to_string(),
+            email: None,
+            linked_at: later,
+        };
+        let link_doc = mongodb::bson::to_document(&link).unwrap();
+        account_doc.insert("auth_links", vec![link_doc]);
+
+        let decoded: PlayerAccount =
+            mongodb::bson::from_document(account_doc).expect("PlayerAccount deserializes cleanly");
+        assert_eq!(decoded.updated_at, later);
+        assert_eq!(decoded.last_login_at, Some(later));
+        assert_eq!(decoded.auth_links.len(), 1);
     }
 }
