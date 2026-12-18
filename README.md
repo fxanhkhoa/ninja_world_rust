@@ -181,9 +181,9 @@ MongoDB duplicate key violations (`11000`) automatically map to `409 Conflict` (
 
 All enums and structs serialize in **`snake_case`** to match UE 5.8 `INPUT_CONTRACT.JSON` and `OUTPUT_CONTRACT.JSON`:
 
-- **`CombatVerb`** (7 verbs): `strike`, `shoot`, `hack`, `stealth`, `dash`, `guard`, `ultimate`
-- **`GearSlot`** (6 slots): `primary_weapon`, `secondary_weapon`, `cyberware`, `armor_rig`, `optics`, `tactical_chip`
+- **`CombatVerb`** (7 verbs): `strike`, `displace`, `trigger`, `chain`, `stealth`, `craft`, `execute`
+- **`GearSlot`** (6 slots): `plasma_blade`, `stealth_rig`, `neural_visor`, `thruster_boots`, `cyber_implant`, `protocol_core`
 - **`GearRarity`** (5 tiers): `standard`, `prototype`, `military`, `syndicate`, `void_tech`
 - **`AuthProvider`** (6 providers): `guest`, `email`, `google_play`, `apple`, `steam`, `epic`
-- **`CombatInputContract`**: Server-issued deterministic battle payload (`session_id`, `rng_seed`, `turn_limit`, `player_squad`, `enemy_wave_units`, `environment_modifiers`, `issued_at`, `expires_at`)
-- **`CombatOutputContract`**: Client-submitted encounter telemetry (`outcome`, `turns_elapsed`, `action_log`, `unit_final_states`, `objectives`, `client_checksum`, `submitted_at`)
+- **`CombatInputContract`**: Server-issued deterministic battle payload (`stage_id`, `team_abcd`, `enemy_efgh`, `battle_prefs`, `expected_seed_salt`, `issued_at`)
+- **`CombatOutputContract`**: Client-submitted encounter telemetry (`outcome_evaluation`, `performance_telemetry`, `combat_analytics`, `replay_seed`)

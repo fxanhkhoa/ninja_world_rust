@@ -1,8 +1,9 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 /// Supported identity providers for account authentication and cross-platform linking.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AuthProvider {
     Guest,
@@ -14,7 +15,7 @@ pub enum AuthProvider {
 }
 
 /// Moderation and lifecycle status of a player account.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountStatus {
     Active,
@@ -24,7 +25,7 @@ pub enum AccountStatus {
 }
 
 /// External or credential identity linked to a [`PlayerAccount`].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AuthLink {
     pub provider: AuthProvider,
     /// Composite unique key in the form `<provider>:<subject>` (e.g. `steam:7656119...`).
@@ -35,29 +36,88 @@ pub struct AuthLink {
     pub linked_at: DateTime<Utc>,
 }
 
-/// Authoritative server-side currencies and stamina ledger.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PlayerWallet {
-    pub credits: i64,
-    pub cyber_cores: i64,
-    pub neural_shards: i64,
-    pub stamina: u32,
-    pub stamina_max: u32,
-    pub stamina_updated_at: DateTime<Utc>,
+/// Battle automation preferences persisted in `settings_json` and forwarded into `INPUT_CONTRACT.JSON`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BattlePrefs {
+    pub speed: u8,
+    pub auto_chain: bool,
+    pub ult_cam_anim: bool,
+}
+
+impl Default for BattlePrefs {
+    fn default() -> Self {
+        Self {
+            speed: 1,
+            auto_chain: false,
+            ult_cam_anim: true,
+        }
+    }
+}
+
+/// Cross-platform settings synced from UE 5.8 Screen 7 (`SNWSettingsScreen`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct PlayerSettings {
+    pub master_volume: f32,
+    pub bgm_volume: f32,
+    pub sfx_volume: f32,
+    pub va_volume: f32,
+    pub adaptive_synthwave_bgm: bool,
+    pub spatial_audio_3d: bool,
+    pub target_fps: u32,
+    pub graphics_quality: String,
+    pub neon_bloom: bool,
+    pub post_processing: bool,
+    pub shadow_quality: String,
+    pub battery_saver: bool,
+    pub touch_ui_scale: f32,
+    pub locale: String,
+    pub battle_prefs: BattlePrefs,
+}
+
+impl Default for PlayerSettings {
+    fn default() -> Self {
+        Self {
+            master_volume: 1.0,
+            bgm_volume: 0.85,
+            sfx_volume: 0.9,
+            va_volume: 1.0,
+            adaptive_synthwave_bgm: true,
+            spatial_audio_3d: true,
+            target_fps: 60,
+            graphics_quality: "high".to_string(),
+            neon_bloom: true,
+            post_processing: true,
+            shadow_quality: "high".to_string(),
+            battery_saver: false,
+            touch_ui_scale: 1.0,
+            locale: "en".to_string(),
+            battle_prefs: BattlePrefs::default(),
+        }
+    }
 }
 
 /// Root player account document stored in `player_accounts`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PlayerAccount {
     pub user_id: String,
-    pub callsign: String,
-    pub status: AccountStatus,
-    pub account_level: u32,
-    pub account_xp: u64,
-    pub wallet: PlayerWallet,
     /// Omitted when empty so guest accounts do not collide on the sparse unique `auth_links.provider_key` index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auth_links: Vec<AuthLink>,
+    pub operative_name: String,
+    pub level: u32,
+    pub xp: u64,
+    pub current_stamina: u32,
+    pub max_stamina: u32,
+    pub last_stamina_timestamp: DateTime<Utc>,
+    pub credits: i64,
+    pub cyber_cores: i64,
+    pub cyber_parts: i64,
+    pub blueprints: i64,
+    pub trigger_chips: i64,
+    #[serde(default)]
+    pub settings_json: PlayerSettings,
+    pub b_completed_ftue: bool,
+    pub status: AccountStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password_hash: Option<String>,
     pub refresh_token_version: u32,
@@ -68,7 +128,7 @@ pub struct PlayerAccount {
 }
 
 /// Record of a redeemed promotional code stored in `promo_redemptions`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PromoRedemption {
     pub user_id: String,
     pub code: String,
@@ -86,28 +146,26 @@ mod tests {
 
     use super::*;
 
-    fn sample_wallet(now: DateTime<Utc>) -> PlayerWallet {
-        PlayerWallet {
-            credits: 10_000,
-            cyber_cores: 250,
-            neural_shards: 40,
-            stamina: 120,
-            stamina_max: 120,
-            stamina_updated_at: now,
-        }
-    }
-
     #[test]
     fn guest_account_omits_empty_auth_links_in_json_and_bson() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0).unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap();
         let guest = PlayerAccount {
             user_id: "usr_guest_001".to_string(),
-            callsign: "Shadow001".to_string(),
-            status: AccountStatus::Active,
-            account_level: 1,
-            account_xp: 0,
-            wallet: sample_wallet(now),
             auth_links: vec![],
+            operative_name: "SHADOW_LEAD".to_string(),
+            level: 1,
+            xp: 0,
+            current_stamina: 120,
+            max_stamina: 120,
+            last_stamina_timestamp: now,
+            credits: 10_000,
+            cyber_cores: 42,
+            cyber_parts: 150,
+            blueprints: 5,
+            trigger_chips: 8,
+            settings_json: PlayerSettings::default(),
+            b_completed_ftue: false,
+            status: AccountStatus::Active,
             password_hash: None,
             refresh_token_version: 1,
             created_at: now,
@@ -119,24 +177,35 @@ mod tests {
         assert!(json_val.get("auth_links").is_none());
         assert!(json_val.get("password_hash").is_none());
         assert!(json_val.get("last_login_at").is_none());
+        assert_eq!(json_val["b_completed_ftue"], false);
+        assert_eq!(json_val["settings_json"]["battle_prefs"]["speed"], 1);
+        assert_eq!(
+            json_val["settings_json"]["battle_prefs"]["ult_cam_anim"],
+            true
+        );
 
         let bson_doc = mongodb::bson::to_document(&guest).unwrap();
         assert!(!bson_doc.contains_key("auth_links"));
         let decoded: PlayerAccount = mongodb::bson::from_document(bson_doc).unwrap();
         assert!(decoded.auth_links.is_empty());
         assert_eq!(decoded.user_id, "usr_guest_001");
+        assert!(!decoded.b_completed_ftue);
     }
 
     #[test]
-    fn linked_account_and_promo_redemption_round_trip() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0).unwrap();
+    fn linked_account_settings_and_promo_redemption_round_trip() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap();
+        let settings = PlayerSettings {
+            battle_prefs: BattlePrefs {
+                speed: 3,
+                auto_chain: true,
+                ult_cam_anim: false,
+            },
+            ..PlayerSettings::default()
+        };
+
         let account = PlayerAccount {
             user_id: "usr_steam_001".to_string(),
-            callsign: "Kurogane".to_string(),
-            status: AccountStatus::Active,
-            account_level: 14,
-            account_xp: 48_500,
-            wallet: sample_wallet(now),
             auth_links: vec![AuthLink {
                 provider: AuthProvider::Steam,
                 provider_key: "steam:76561198000000001".to_string(),
@@ -144,6 +213,20 @@ mod tests {
                 email: None,
                 linked_at: now,
             }],
+            operative_name: "Kurogane".to_string(),
+            level: 24,
+            xp: 48_500,
+            current_stamina: 85,
+            max_stamina: 120,
+            last_stamina_timestamp: now,
+            credits: 145_200,
+            cyber_cores: 42,
+            cyber_parts: 890,
+            blueprints: 12,
+            trigger_chips: 16,
+            settings_json: settings,
+            b_completed_ftue: true,
+            status: AccountStatus::Active,
             password_hash: None,
             refresh_token_version: 3,
             created_at: now,
@@ -155,6 +238,9 @@ mod tests {
         let decoded_json: PlayerAccount = serde_json::from_str(&json_str).unwrap();
         assert_eq!(decoded_json.auth_links.len(), 1);
         assert_eq!(decoded_json.auth_links[0].provider, AuthProvider::Steam);
+        assert_eq!(decoded_json.settings_json.battle_prefs.speed, 3);
+        assert!(decoded_json.settings_json.battle_prefs.auto_chain);
+        assert!(decoded_json.b_completed_ftue);
 
         let bson_doc = mongodb::bson::to_document(&account).unwrap();
         let decoded_bson: PlayerAccount = mongodb::bson::from_document(bson_doc).unwrap();
@@ -162,6 +248,7 @@ mod tests {
             decoded_bson.auth_links[0].provider_key,
             "steam:76561198000000001"
         );
+        assert_eq!(decoded_bson.credits, 145_200);
 
         let promo = PromoRedemption {
             user_id: "usr_steam_001".to_string(),

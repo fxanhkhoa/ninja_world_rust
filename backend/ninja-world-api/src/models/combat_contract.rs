@@ -2,190 +2,149 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
-use super::campaign::{StageDifficulty, StageStarObjectives};
-use super::hero::{OperativeRole, StatBlock};
+use super::account::BattlePrefs;
+use super::hero::OperativeArchetype;
+use super::squad::FormationPosition;
 
 /// Seven canonical tactical combat verbs shared with UE 5.8 (`INPUT_CONTRACT.JSON` / `OUTPUT_CONTRACT.JSON`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CombatVerb {
     Strike,
-    Shoot,
-    Hack,
+    Displace,
+    Trigger,
+    Chain,
     Stealth,
-    Dash,
-    Guard,
-    Ultimate,
-}
-
-/// Faction alignment inside a tactical battle instance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CombatTeam {
-    Player,
-    Enemy,
-    Neutral,
+    Craft,
+    Execute,
 }
 
 /// Authoritative lifecycle status of a battle session in `battle_sessions`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BattleStatus {
-    Pending,
-    InProgress,
-    Victory,
-    Defeat,
-    Retreated,
+    Active,
+    Completed,
+    Abandoned,
     Expired,
     Rejected,
 }
 
-/// Reported conclusion of a simulated tactical battle in `OUTPUT_CONTRACT.JSON`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Reported conclusion of a tactical battle in `OUTPUT_CONTRACT.JSON`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum BattleOutcome {
+pub enum OutcomeStatus {
     Victory,
     Defeat,
     Retreat,
-    Draw,
 }
 
-/// Discrete 2D tactical grid coordinate used by combat encounters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct GridCoord {
-    pub x: i32,
-    pub y: i32,
-}
-
-/// Immutable combatant snapshot exported in `CombatInputContract`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CombatantSnapshot {
-    pub unit_id: String,
+/// Pre-compiled combatant payload exported in `INPUT_CONTRACT.JSON` (`team_abcd` / `enemy_efgh`).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CompiledOperativePayload {
+    pub slot_label: String,
     pub operative_id: String,
-    pub codename: String,
-    pub team: CombatTeam,
-    pub role: OperativeRole,
+    pub display_name: String,
+    pub archetype: OperativeArchetype,
     pub level: u32,
-    pub spawn_coord: GridCoord,
-    pub stats: StatBlock,
+    pub rank_stars: u8,
+    pub final_hp: i32,
+    pub final_atk: i32,
+    pub final_def: i32,
+    pub final_spd: i32,
+    pub crit_rate: f32,
+    pub crit_damage: f32,
+    pub penetration: f32,
+    pub chain_trigger_dmg_bonus: f32,
+    pub starting_energy: i32,
+    pub spawn_position: FormationPosition,
     #[serde(default)]
     pub available_verbs: Vec<CombatVerb>,
     #[serde(default)]
-    pub equipped_gear_templates: Vec<String>,
+    pub equipped_triggers: Vec<String>,
     #[serde(default)]
-    pub active_passive_ids: Vec<String>,
-}
-
-/// Environmental or stage rule modifier applied to a battle encounter.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CombatModifier {
-    pub modifier_id: String,
-    pub name: String,
-    pub description: String,
-    #[serde(default)]
-    pub parameters: BTreeMap<String, f32>,
+    pub active_set_bonuses: Vec<String>,
 }
 
 /// Server-issued deterministic encounter contract sent to the UE 5.8 client (GDD Slide 10: `INPUT_CONTRACT.JSON`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CombatInputContract {
     pub contract_version: String,
-    pub session_id: String,
-    pub user_id: String,
     pub stage_id: String,
-    pub difficulty: StageDifficulty,
-    pub rng_seed: u64,
-    pub turn_limit: u32,
-    pub map_id: String,
-    pub player_squad: Vec<CombatantSnapshot>,
-    pub enemy_wave_units: Vec<CombatantSnapshot>,
-    #[serde(default)]
-    pub environment_modifiers: Vec<CombatModifier>,
+    pub team_abcd: Vec<CompiledOperativePayload>,
+    pub enemy_efgh: Vec<CompiledOperativePayload>,
+    pub battle_prefs: BattlePrefs,
+    pub expected_seed_salt: String,
     pub issued_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
 }
 
-/// Single action entry recorded during tactical combat for server verification.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CombatActionRecord {
-    pub turn_number: u32,
-    pub action_index: u32,
-    pub actor_unit_id: String,
-    pub verb: CombatVerb,
-    #[serde(default)]
-    pub target_unit_ids: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_coord: Option<GridCoord>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub skill_id: Option<String>,
-    pub damage_dealt: i32,
-    pub healing_done: i32,
-    pub energy_spent: i32,
-    pub is_crit: bool,
-    #[serde(default)]
-    pub applied_status_ids: Vec<String>,
+/// Outcome summary reported in `OUTPUT_CONTRACT.JSON`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct OutcomeEvaluation {
+    pub status: OutcomeStatus,
+    pub stars_earned: u8,
 }
 
-/// End-of-battle telemetry for a single combatant unit.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UnitFinalState {
-    pub unit_id: String,
-    pub remaining_hp: i32,
-    pub remaining_energy: i32,
-    pub is_downed: bool,
-    pub total_damage_dealt: i64,
-    pub total_damage_taken: i64,
-    pub kills: u32,
+/// Match-wide performance telemetry reported in `OUTPUT_CONTRACT.JSON`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct PerformanceTelemetry {
+    pub max_combo_chain: u32,
+    pub turns_taken: u32,
+    pub unbroken_rhythm_bonus: bool,
+    pub surviving_operatives: u8,
+}
+
+/// Per-operative combat analytics reported in `OUTPUT_CONTRACT.JSON`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct OperativeCombatAnalytics {
+    pub operative_id: String,
+    pub display_name: String,
+    pub damage_dealt: i64,
+    pub triggers_ignited: u32,
+    pub synergy_chains: u32,
+    pub ultimates_cast: u32,
+    #[serde(default)]
+    #[schema(value_type = BTreeMap<String, u32>)]
+    pub verbs_used: BTreeMap<CombatVerb, u32>,
 }
 
 /// Client-submitted encounter result validated by the authoritative backend (GDD Slide 10: `OUTPUT_CONTRACT.JSON`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CombatOutputContract {
     pub contract_version: String,
-    pub session_id: String,
-    pub user_id: String,
-    pub stage_id: String,
-    pub outcome: BattleOutcome,
-    pub turns_elapsed: u32,
-    pub duration_secs: u32,
-    pub rng_seed: u64,
+    pub outcome_evaluation: OutcomeEvaluation,
+    pub performance_telemetry: PerformanceTelemetry,
     #[serde(default)]
-    pub action_log: Vec<CombatActionRecord>,
-    #[serde(default)]
-    pub unit_final_states: Vec<UnitFinalState>,
-    pub objectives: StageStarObjectives,
-    pub client_checksum: String,
-    pub submitted_at: DateTime<Utc>,
+    pub combat_analytics: Vec<OperativeCombatAnalytics>,
+    pub replay_seed: String,
 }
 
-/// Authoritative rewards granted upon verified battle completion.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BattleRewardGrant {
-    pub credits: i64,
-    pub cyber_cores: i64,
-    pub account_xp: u64,
-    pub operative_xp: u64,
-    #[serde(default)]
-    pub dropped_gear_instance_ids: Vec<String>,
-    pub first_clear_bonus_applied: bool,
+/// Server-granted loot entry awarded upon verified battle completion.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct LootReward {
+    pub reward_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    pub display_name: String,
+    pub quantity: i64,
 }
 
 /// Authoritative battle session record stored in `battle_sessions`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct BattleSession {
     pub session_id: String,
     pub user_id: String,
     pub stage_id: String,
     pub preset_id: String,
     pub status: BattleStatus,
+    pub expected_seed_salt: String,
     pub input_contract: CombatInputContract,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_contract: Option<CombatOutputContract>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rewards_granted: Option<BattleRewardGrant>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub validation_notes: Option<String>,
+    pub rewards_granted: Option<Vec<LootReward>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,24 +163,24 @@ mod tests {
     fn required_enums_serialize_as_snake_case() {
         let verbs = [
             (CombatVerb::Strike, "\"strike\""),
-            (CombatVerb::Shoot, "\"shoot\""),
-            (CombatVerb::Hack, "\"hack\""),
+            (CombatVerb::Displace, "\"displace\""),
+            (CombatVerb::Trigger, "\"trigger\""),
+            (CombatVerb::Chain, "\"chain\""),
             (CombatVerb::Stealth, "\"stealth\""),
-            (CombatVerb::Dash, "\"dash\""),
-            (CombatVerb::Guard, "\"guard\""),
-            (CombatVerb::Ultimate, "\"ultimate\""),
+            (CombatVerb::Craft, "\"craft\""),
+            (CombatVerb::Execute, "\"execute\""),
         ];
         for (variant, expected) in verbs {
             assert_eq!(serde_json::to_string(&variant).unwrap(), expected);
         }
 
         let slots = [
-            (GearSlot::PrimaryWeapon, "\"primary_weapon\""),
-            (GearSlot::SecondaryWeapon, "\"secondary_weapon\""),
-            (GearSlot::Cyberware, "\"cyberware\""),
-            (GearSlot::ArmorRig, "\"armor_rig\""),
-            (GearSlot::Optics, "\"optics\""),
-            (GearSlot::TacticalChip, "\"tactical_chip\""),
+            (GearSlot::PlasmaBlade, "\"plasma_blade\""),
+            (GearSlot::StealthRig, "\"stealth_rig\""),
+            (GearSlot::NeuralVisor, "\"neural_visor\""),
+            (GearSlot::ThrusterBoots, "\"thruster_boots\""),
+            (GearSlot::CyberImplant, "\"cyber_implant\""),
+            (GearSlot::ProtocolCore, "\"protocol_core\""),
         ];
         for (variant, expected) in slots {
             assert_eq!(serde_json::to_string(&variant).unwrap(), expected);
@@ -251,167 +210,184 @@ mod tests {
         }
     }
 
-    #[test]
-    fn combat_contracts_round_trip_json() {
-        let issued_at = Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0).unwrap();
-        let expires_at = Utc.with_ymd_and_hms(2026, 12, 17, 9, 30, 0).unwrap();
-
-        let input = CombatInputContract {
+    fn sample_input_contract(now: DateTime<Utc>) -> CombatInputContract {
+        CombatInputContract {
             contract_version: "1.0.0".to_string(),
-            session_id: "sess-001".to_string(),
-            user_id: "usr-001".to_string(),
-            stage_id: "ch1_s01".to_string(),
-            difficulty: StageDifficulty::Tactical,
-            rng_seed: 424242,
-            turn_limit: 12,
-            map_id: "neo_shinjuku_alley".to_string(),
-            player_squad: vec![CombatantSnapshot {
-                unit_id: "p1".to_string(),
-                operative_id: "op_hero".to_string(),
-                codename: "Kuro".to_string(),
-                team: CombatTeam::Player,
-                role: OperativeRole::Assassin,
-                level: 10,
-                spawn_coord: GridCoord { x: 1, y: 2 },
-                stats: StatBlock {
-                    max_hp: 1200,
-                    attack: 240,
-                    defense: 110,
-                    speed: 135,
-                    crit_rate: 0.25,
-                    crit_damage: 1.75,
-                    evasion: 0.15,
-                    accuracy: 0.95,
-                    stealth: 40,
-                    cyber_power: 160,
-                    max_energy: 100,
+            stage_id: "sector_01_stage_1.3".to_string(),
+            team_abcd: vec![CompiledOperativePayload {
+                slot_label: "A".to_string(),
+                operative_id: "raiden".to_string(),
+                display_name: "KAGE-01 // RAIDEN".to_string(),
+                archetype: OperativeArchetype::Starter,
+                level: 24,
+                rank_stars: 5,
+                final_hp: 380,
+                final_atk: 92,
+                final_def: 70,
+                final_spd: 102,
+                crit_rate: 0.28,
+                crit_damage: 1.85,
+                penetration: 0.15,
+                chain_trigger_dmg_bonus: 0.20,
+                starting_energy: 50,
+                spawn_position: FormationPosition {
+                    x: 1,
+                    y: 2,
+                    turn_priority: 1,
                 },
                 available_verbs: vec![
                     CombatVerb::Strike,
-                    CombatVerb::Dash,
+                    CombatVerb::Displace,
+                    CombatVerb::Trigger,
+                    CombatVerb::Chain,
                     CombatVerb::Stealth,
-                    CombatVerb::Ultimate,
+                    CombatVerb::Craft,
+                    CombatVerb::Execute,
                 ],
-                equipped_gear_templates: vec!["katana_mk2".to_string()],
-                active_passive_ids: vec!["shadow_protocol".to_string()],
+                equipped_triggers: vec!["proto_ignite_displace".to_string()],
+                active_set_bonuses: vec!["ghost_protocol_2pc".to_string()],
             }],
-            enemy_wave_units: vec![],
-            environment_modifiers: vec![],
-            issued_at,
-            expires_at,
-        };
-
-        let input_json = serde_json::to_string(&input).unwrap();
-        let decoded_input: CombatInputContract = serde_json::from_str(&input_json).unwrap();
-        assert_eq!(decoded_input.session_id, "sess-001");
-        assert_eq!(decoded_input.rng_seed, 424242);
-
-        let output = CombatOutputContract {
-            contract_version: "1.0.0".to_string(),
-            session_id: "sess-001".to_string(),
-            user_id: "usr-001".to_string(),
-            stage_id: "ch1_s01".to_string(),
-            outcome: BattleOutcome::Victory,
-            turns_elapsed: 5,
-            duration_secs: 184,
-            rng_seed: 424242,
-            action_log: vec![CombatActionRecord {
-                turn_number: 1,
-                action_index: 0,
-                actor_unit_id: "p1".to_string(),
-                verb: CombatVerb::Strike,
-                target_unit_ids: vec!["e1".to_string()],
-                target_coord: Some(GridCoord { x: 2, y: 2 }),
-                skill_id: None,
-                damage_dealt: 320,
-                healing_done: 0,
-                energy_spent: 20,
-                is_crit: true,
-                applied_status_ids: vec!["bleed".to_string()],
+            enemy_efgh: vec![CompiledOperativePayload {
+                slot_label: "E".to_string(),
+                operative_id: "kurogane_enforcer".to_string(),
+                display_name: "Kurogane Enforcer".to_string(),
+                archetype: OperativeArchetype::HeavySentinel,
+                level: 22,
+                rank_stars: 3,
+                final_hp: 450,
+                final_atk: 65,
+                final_def: 85,
+                final_spd: 74,
+                crit_rate: 0.10,
+                crit_damage: 1.50,
+                penetration: 0.05,
+                chain_trigger_dmg_bonus: 0.0,
+                starting_energy: 25,
+                spawn_position: FormationPosition {
+                    x: 5,
+                    y: 2,
+                    turn_priority: 2,
+                },
+                available_verbs: vec![CombatVerb::Strike, CombatVerb::Execute],
+                equipped_triggers: vec![],
+                active_set_bonuses: vec![],
             }],
-            unit_final_states: vec![UnitFinalState {
-                unit_id: "p1".to_string(),
-                remaining_hp: 980,
-                remaining_energy: 60,
-                is_downed: false,
-                total_damage_dealt: 1450,
-                total_damage_taken: 220,
-                kills: 2,
-            }],
-            objectives: StageStarObjectives {
-                cleared: true,
-                no_operative_downed: true,
-                within_turn_limit: true,
+            battle_prefs: BattlePrefs {
+                speed: 2,
+                auto_chain: true,
+                ult_cam_anim: false,
             },
-            client_checksum: "sha256:abcdef".to_string(),
-            submitted_at: expires_at,
-        };
-
-        let output_json = serde_json::to_string(&output).unwrap();
-        let decoded_output: CombatOutputContract = serde_json::from_str(&output_json).unwrap();
-        assert_eq!(decoded_output.outcome, BattleOutcome::Victory);
-        assert_eq!(decoded_output.action_log.len(), 1);
+            expected_seed_salt: "0xdeadbeef01".to_string(),
+            issued_at: now,
+        }
     }
 
     #[test]
-    fn battle_session_round_trip_pending_and_completed() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 17, 9, 0, 0).unwrap();
-        let expires = Utc.with_ymd_and_hms(2026, 12, 17, 9, 30, 0).unwrap();
+    fn combat_contracts_round_trip_json() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap();
+        let input = sample_input_contract(now);
 
-        let input = CombatInputContract {
+        let input_val = serde_json::to_value(&input).unwrap();
+        assert_eq!(input_val["stage_id"], "sector_01_stage_1.3");
+        assert_eq!(input_val["team_abcd"][0]["slot_label"], "A");
+        assert_eq!(input_val["enemy_efgh"][0]["slot_label"], "E");
+        assert_eq!(input_val["battle_prefs"]["speed"], 2);
+
+        let decoded_input: CombatInputContract = serde_json::from_value(input_val).unwrap();
+        assert_eq!(decoded_input.team_abcd.len(), 1);
+        assert_eq!(decoded_input.enemy_efgh.len(), 1);
+
+        let output = CombatOutputContract {
             contract_version: "1.0.0".to_string(),
-            session_id: "sess-999".to_string(),
-            user_id: "usr-001".to_string(),
-            stage_id: "ch1_s01".to_string(),
-            difficulty: StageDifficulty::Nightmare,
-            rng_seed: 777,
-            turn_limit: 10,
-            map_id: "kurogane_roof".to_string(),
-            player_squad: vec![],
-            enemy_wave_units: vec![],
-            environment_modifiers: vec![CombatModifier {
-                modifier_id: "acid_rain".to_string(),
-                name: "Acid Rain".to_string(),
-                description: "Reduces accuracy by 10%".to_string(),
-                parameters: BTreeMap::from([("accuracy_delta".to_string(), -0.10)]),
+            outcome_evaluation: OutcomeEvaluation {
+                status: OutcomeStatus::Victory,
+                stars_earned: 3,
+            },
+            performance_telemetry: PerformanceTelemetry {
+                max_combo_chain: 12,
+                turns_taken: 5,
+                unbroken_rhythm_bonus: true,
+                surviving_operatives: 4,
+            },
+            combat_analytics: vec![OperativeCombatAnalytics {
+                operative_id: "raiden".to_string(),
+                display_name: "KAGE-01 // RAIDEN".to_string(),
+                damage_dealt: 2450,
+                triggers_ignited: 4,
+                synergy_chains: 3,
+                ultimates_cast: 1,
+                verbs_used: BTreeMap::from([(CombatVerb::Strike, 4), (CombatVerb::Execute, 1)]),
             }],
-            issued_at: now,
-            expires_at: expires,
+            replay_seed: "0xdeadbeef01_run".to_string(),
         };
+
+        let output_val = serde_json::to_value(&output).unwrap();
+        assert_eq!(output_val["outcome_evaluation"]["status"], "victory");
+        assert_eq!(output_val["outcome_evaluation"]["stars_earned"], 3);
+        assert_eq!(output_val["performance_telemetry"]["max_combo_chain"], 12);
+        assert_eq!(output_val["replay_seed"], "0xdeadbeef01_run");
+
+        let decoded_output: CombatOutputContract = serde_json::from_value(output_val).unwrap();
+        assert_eq!(decoded_output.combat_analytics.len(), 1);
+        assert_eq!(
+            decoded_output.combat_analytics[0]
+                .verbs_used
+                .get(&CombatVerb::Execute),
+            Some(&1)
+        );
+    }
+
+    #[test]
+    fn battle_session_round_trip_active_and_completed() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 18, 9, 0, 0).unwrap();
+        let completed = Utc.with_ymd_and_hms(2026, 12, 18, 9, 4, 0).unwrap();
 
         let mut session = BattleSession {
             session_id: "sess-999".to_string(),
             user_id: "usr-001".to_string(),
-            stage_id: "ch1_s01".to_string(),
-            preset_id: "preset_alpha".to_string(),
-            status: BattleStatus::Pending,
-            input_contract: input,
+            stage_id: "sector_01_stage_1.3".to_string(),
+            preset_id: "preset_campaign".to_string(),
+            status: BattleStatus::Active,
+            expected_seed_salt: "0xdeadbeef01".to_string(),
+            input_contract: sample_input_contract(now),
             output_contract: None,
             rewards_granted: None,
-            validation_notes: None,
             created_at: now,
             updated_at: now,
             completed_at: None,
         };
 
-        let pending_doc = mongodb::bson::to_document(&session).unwrap();
-        assert!(!pending_doc.contains_key("output_contract"));
-        assert!(!pending_doc.contains_key("rewards_granted"));
+        let active_doc = mongodb::bson::to_document(&session).unwrap();
+        assert!(!active_doc.contains_key("output_contract"));
+        assert!(!active_doc.contains_key("rewards_granted"));
 
-        session.status = BattleStatus::Victory;
-        session.rewards_granted = Some(BattleRewardGrant {
-            credits: 2500,
-            cyber_cores: 30,
-            account_xp: 450,
-            operative_xp: 600,
-            dropped_gear_instance_ids: vec!["gear_drop_1".to_string()],
-            first_clear_bonus_applied: true,
+        session.status = BattleStatus::Completed;
+        session.output_contract = Some(CombatOutputContract {
+            contract_version: "1.0.0".to_string(),
+            outcome_evaluation: OutcomeEvaluation {
+                status: OutcomeStatus::Victory,
+                stars_earned: 3,
+            },
+            performance_telemetry: PerformanceTelemetry {
+                max_combo_chain: 9,
+                turns_taken: 4,
+                unbroken_rhythm_bonus: true,
+                surviving_operatives: 4,
+            },
+            combat_analytics: vec![],
+            replay_seed: "0xdeadbeef01_run".to_string(),
         });
-        session.completed_at = Some(expires);
+        session.rewards_granted = Some(vec![LootReward {
+            reward_type: "credits".to_string(),
+            item_id: None,
+            display_name: "Credits".to_string(),
+            quantity: 2500,
+        }]);
+        session.completed_at = Some(completed);
 
         let completed_doc = mongodb::bson::to_document(&session).unwrap();
         let decoded: BattleSession = mongodb::bson::from_document(completed_doc).unwrap();
-        assert_eq!(decoded.status, BattleStatus::Victory);
-        assert_eq!(decoded.rewards_granted.unwrap().credits, 2500);
+        assert_eq!(decoded.status, BattleStatus::Completed);
+        assert_eq!(decoded.rewards_granted.unwrap()[0].quantity, 2500);
     }
 }
