@@ -9,6 +9,9 @@ use ninja_world_api::models::{
     BattleSession, CampaignProgress, CustomHeroProfile, CyberGearInstance, GearSlot,
     OperativeInstance, PlayerAccount, PromoRedemption, SquadPreset,
 };
+use ninja_world_api::services::{
+    compile_squad, CASCADE_MATRIX_2PC_ID, GHOST_PROTOCOL_2PC_ID, GHOST_PROTOCOL_4PC_ID,
+};
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures")
@@ -155,4 +158,82 @@ fn all_8_collection_fixtures_deserialize_and_cross_reference_cleanly() {
     for promo in &promos {
         assert!(seen_users.contains(promo.user_id.as_str()));
     }
+}
+
+#[test]
+fn fixture_squads_compile_with_expected_set_bonuses_and_chain_synergy() {
+    let heroes: Vec<CustomHeroProfile> = load_and_round_trip("custom_hero_profiles.json");
+    let operatives: Vec<OperativeInstance> = load_and_round_trip("operative_instances.json");
+    let gear: Vec<CyberGearInstance> = load_and_round_trip("cyber_gear_instances.json");
+    let squads: Vec<SquadPreset> = load_and_round_trip("squad_presets.json");
+
+    let vet_raiden = heroes
+        .iter()
+        .find(|h| h.user_id == "usr_fixture_vet_01")
+        .expect("veteran raiden fixture");
+    let vet_ops: Vec<OperativeInstance> = operatives
+        .iter()
+        .filter(|op| op.user_id == "usr_fixture_vet_01")
+        .cloned()
+        .collect();
+    let vet_gear: Vec<CyberGearInstance> = gear
+        .iter()
+        .filter(|g| g.user_id == "usr_fixture_vet_01")
+        .cloned()
+        .collect();
+    let vet_campaign = squads
+        .iter()
+        .find(|p| p.user_id == "usr_fixture_vet_01" && p.preset_id == "preset_campaign")
+        .expect("veteran campaign preset");
+    let vet_boss_rush = squads
+        .iter()
+        .find(|p| p.user_id == "usr_fixture_vet_01" && p.preset_id == "preset_boss_rush")
+        .expect("veteran boss rush preset");
+
+    let compiled_campaign = compile_squad(vet_campaign, vet_raiden, &vet_ops, &vet_gear);
+    assert_eq!(compiled_campaign.team_abcd.len(), 4);
+    assert_eq!(compiled_campaign.synergy.status_label, "4/4 ACTIVE");
+    assert!(compiled_campaign.synergy.is_full_chain);
+    assert_eq!(
+        compiled_campaign.team_abcd[0].active_set_bonuses,
+        vec![
+            CASCADE_MATRIX_2PC_ID.to_string(),
+            GHOST_PROTOCOL_2PC_ID.to_string(),
+            GHOST_PROTOCOL_4PC_ID.to_string(),
+        ]
+    );
+
+    let compiled_boss_rush = compile_squad(vet_boss_rush, vet_raiden, &vet_ops, &vet_gear);
+    assert_eq!(compiled_boss_rush.team_abcd.len(), 4);
+    assert_eq!(compiled_boss_rush.synergy.status_label, "2/4 ACTIVE");
+    assert!(!compiled_boss_rush.synergy.is_full_chain);
+    assert!(compiled_campaign.squad_power > compiled_boss_rush.squad_power);
+
+    let guest_raiden = heroes
+        .iter()
+        .find(|h| h.user_id == "usr_fixture_guest_01")
+        .expect("guest raiden fixture");
+    let guest_ops: Vec<OperativeInstance> = operatives
+        .iter()
+        .filter(|op| op.user_id == "usr_fixture_guest_01")
+        .cloned()
+        .collect();
+    let guest_gear: Vec<CyberGearInstance> = gear
+        .iter()
+        .filter(|g| g.user_id == "usr_fixture_guest_01")
+        .cloned()
+        .collect();
+    let guest_preset = squads
+        .iter()
+        .find(|p| p.user_id == "usr_fixture_guest_01" && p.preset_id == "preset_01")
+        .expect("guest preset");
+
+    let compiled_guest = compile_squad(guest_preset, guest_raiden, &guest_ops, &guest_gear);
+    assert_eq!(compiled_guest.team_abcd.len(), 4);
+    assert_eq!(compiled_guest.synergy.status_label, "4/4 ACTIVE");
+    assert_eq!(
+        compiled_guest.team_abcd[0].active_set_bonuses,
+        vec![GHOST_PROTOCOL_2PC_ID.to_string()]
+    );
+    assert!(compiled_campaign.squad_power > compiled_guest.squad_power);
 }
