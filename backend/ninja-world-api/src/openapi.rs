@@ -5,11 +5,19 @@ use crate::app::HealthResponse;
 use crate::error::{ErrorBody, ErrorEnvelope};
 use crate::middleware::TokenPair;
 use crate::models::{
-    AccountStatus, AuthLink, AuthProvider, BattlePrefs, PlayerAccount, PlayerSettings,
+    AccountStatus, AuthLink, AuthProvider, BattlePrefs, CampaignProgress, CombatVerb,
+    CustomHeroProfile, CyberGearInstance, FormationPosition, GearRarity, GearSlot, GearSubStat,
+    OperativeArchetype, OperativeInstance, PlayerAccount, PlayerSettings, PromoRedemption,
+    SquadPreset, StatBlock, StatType,
 };
 use crate::routes::auth::{
     AuthResponse, GuestAuthRequest, LinkProviderRequest, LinkProviderResponse, LogoutResponse,
     OAuthLoginRequest, RefreshTokenRequest,
+};
+use crate::routes::patcher::{PakPatchChunk, PatchManifestResponse, ServerRegion};
+use crate::routes::profile::{
+    DeleteAccountResponse, ProfileResponse, RedeemPromoRequest, RedeemPromoResponse,
+    UpdateSettingsRequest, UpdateSettingsResponse,
 };
 
 /// Compile-time OpenAPI 3.1 specification for the Ninja World API.
@@ -26,6 +34,11 @@ use crate::routes::auth::{
         crate::routes::auth::link_provider,
         crate::routes::auth::refresh_token,
         crate::routes::auth::logout,
+        crate::routes::profile::get_profile,
+        crate::routes::profile::update_settings,
+        crate::routes::profile::redeem_promo,
+        crate::routes::profile::delete_account,
+        crate::routes::patcher::get_patch_manifest,
     ),
     components(schemas(
         HealthResponse,
@@ -39,17 +52,42 @@ use crate::routes::auth::{
         AuthResponse,
         LinkProviderResponse,
         LogoutResponse,
+        ProfileResponse,
+        UpdateSettingsRequest,
+        UpdateSettingsResponse,
+        RedeemPromoRequest,
+        RedeemPromoResponse,
+        DeleteAccountResponse,
+        PatchManifestResponse,
+        PakPatchChunk,
+        ServerRegion,
         PlayerAccount,
         AuthLink,
         AuthProvider,
         AccountStatus,
         PlayerSettings,
         BattlePrefs,
+        CustomHeroProfile,
+        OperativeInstance,
+        OperativeArchetype,
+        StatBlock,
+        CombatVerb,
+        CyberGearInstance,
+        GearSlot,
+        GearRarity,
+        StatType,
+        GearSubStat,
+        SquadPreset,
+        FormationPosition,
+        CampaignProgress,
+        PromoRedemption,
     )),
     modifiers(&SecurityAddon),
     tags(
         (name = "System", description = "Service health and diagnostics"),
-        (name = "Auth", description = "Guest play, social OAuth, account linking, and JWT lifecycle")
+        (name = "Auth", description = "Guest play, social OAuth, account linking, and JWT lifecycle"),
+        (name = "Profile", description = "Player hydration, stamina regen, settings, promo redemption, and account deletion"),
+        (name = "Patcher", description = "UE 5.8 differential pak manifest and regional server discovery")
     )
 )]
 pub struct ApiDoc;

@@ -18,7 +18,9 @@ use uuid::Uuid;
 
 use ninja_world_api::app::{build_router, HealthResponse};
 use ninja_world_api::config::AppConfig;
-use ninja_world_api::db::{collections, connect_mongo, ensure_indexes, AppState};
+use ninja_world_api::db::{
+    collections, connect_mongo, ensure_indexes, rfc3339_timestamp, AppState,
+};
 use ninja_world_api::error::AppError;
 use ninja_world_api::middleware::{issue_token_pair, verify_access_token, AuthUser, TokenPair};
 use ninja_world_api::models::{
@@ -30,6 +32,10 @@ use ninja_world_api::models::{
     StatType,
 };
 use ninja_world_api::routes::auth::{AuthResponse, LinkProviderResponse, LogoutResponse};
+use ninja_world_api::routes::patcher::PatchManifestResponse;
+use ninja_world_api::routes::profile::{
+    DeleteAccountResponse, ProfileResponse, RedeemPromoResponse, UpdateSettingsResponse,
+};
 
 fn e2e_mongo_uri() -> String {
     std::env::var("E2E_MONGO_URI")
@@ -930,6 +936,215 @@ async fn e2e_auth_oauth_new_user_refresh_rotation_and_logout_revocation() {
             .await
             .expect("post-logout refresh");
         assert_eq!(post_logout_refresh.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn e2e_patch_manifest_endpoint_serves_pak_chunks_and_regions() {
+    let config = test_config(
+        "mongodb://127.0.0.1:27017".to_string(),
+        "ninja_world_patcher_e2e".to_string(),
+    );
+    let client_options = ClientOptions::parse(&config.mongo_uri)
+        .await
+        .expect("valid uri");
+    let client = Client::with_options(client_options).expect("lazy client");
+    let state = AppState {
+        db: client.database(&config.mongo_db_name),
+        config: Arc::new(config),
+    };
+    let (base_url, server_handle) = spawn_test_server(state).await;
+    let http = reqwest::Client::new();
+
+    let desktop_res = http
+        .get(format!("{base_url}/v1/patch/manifest?platform=desktop&version=1.0.0"))
+        .send()
+        .await
+        .expect("desktop manifest");
+    assert_eq!(desktop_res.status(), reqwest::StatusCode::OK);
+    let desktop: PatchManifestResponse = desktop_res.json().await.unwrap();
+    assert!(desktop.update_required);
+    assert_eq!(desktop.platform, "desktop");
+    assert_eq!(desktop.chunks.len(), 2);
+    assert_eq!(desktop.regions.len(), 3);
+
+    let mobile_latest = http
+        .get(format!("{base_url}/v1/patch/manifest?platform=mobile&version=1.0.1"))
+        .send()
+        .await
+        .expect("mobile latest");
+    assert_eq!(mobile_latest.status(), reqwest::StatusCode::OK);
+    let mobile: PatchManifestResponse = mobile_latest.json().await.unwrap();
+    assert!(!mobile.update_required);
+    assert_eq!(mobile.total_download_bytes, 0);
+    assert!(mobile.chunks.is_empty());
+
+    let bad_platform = http
+        .get(format!("{base_url}/v1/patch/manifest?platform=switch"))
+        .send()
+        .await
+        .expect("bad platform");
+    assert_eq!(bad_platform.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
+    let err_json: Value = bad_platform.json().await.unwrap();
+    assert_eq!(err_json["error"]["code"], "VALIDATION_ERROR");
+
+    server_handle.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_profile_stamina_regen_settings_promo_and_account_deletion() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Seed guest account
+        let auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("guest")
+            .json()
+            .await
+            .unwrap();
+        let uid = auth.player_account.user_id.clone();
+
+        // 2. Backdate stamina (80/120, 17m ago => +3 stamina -> 83) and verify GET /v1/profile
+        let seventeen_mins_ago = rfc3339_timestamp(Utc::now() - chrono::Duration::minutes(17));
+        state
+            .player_accounts()
+            .update_one(
+                doc! { "user_id": &uid },
+                doc! {
+                    "$set": {
+                        "current_stamina": 80,
+                        "last_stamina_timestamp": &seventeen_mins_ago,
+                    }
+                },
+            )
+            .await
+            .expect("backdate stamina");
+
+        let profile_res = http
+            .get(format!("{base_url}/v1/profile"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET /v1/profile");
+        assert_eq!(profile_res.status(), reqwest::StatusCode::OK);
+        let profile: ProfileResponse = profile_res.json().await.unwrap();
+        assert_eq!(profile.account.current_stamina, 83);
+        assert!(profile.seconds_until_next_stamina > 0);
+        assert!(profile.raiden_profile.is_some());
+        assert_eq!(profile.operatives.len(), 3);
+        assert_eq!(profile.gear.len(), 6);
+        assert_eq!(profile.presets.len(), 1);
+        assert_eq!(profile.campaign_progress.len(), 1);
+
+        let persisted = state
+            .player_accounts()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(persisted.current_stamina, 83);
+
+        // 3. PUT /v1/settings persists battle_prefs
+        let new_settings = PlayerSettings {
+            battle_prefs: BattlePrefs {
+                speed: 3,
+                auto_chain: true,
+                ult_cam_anim: false,
+            },
+            ..PlayerSettings::default()
+        };
+        let settings_res = http
+            .put(format!("{base_url}/v1/settings"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "settings": new_settings }))
+            .send()
+            .await
+            .expect("PUT /v1/settings");
+        assert_eq!(settings_res.status(), reqwest::StatusCode::OK);
+        let updated_settings: UpdateSettingsResponse = settings_res.json().await.unwrap();
+        assert_eq!(updated_settings.settings_json.battle_prefs.speed, 3);
+        assert!(updated_settings.settings_json.battle_prefs.auto_chain);
+
+        // 4. POST /v1/promo/redeem succeeds once, then rejects duplicate with 409 CONFLICT
+        let promo_res = http
+            .post(format!("{base_url}/v1/promo/redeem"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "code": "kage01" }))
+            .send()
+            .await
+            .expect("POST /v1/promo/redeem");
+        assert_eq!(promo_res.status(), reqwest::StatusCode::OK);
+        let promo_body: RedeemPromoResponse = promo_res.json().await.unwrap();
+        assert_eq!(promo_body.redemption.code, "KAGE01");
+        assert_eq!(promo_body.updated_credits, 15_000);
+        assert_eq!(promo_body.updated_cyber_cores, 80);
+
+        let dup_promo = http
+            .post(format!("{base_url}/v1/promo/redeem"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "code": "KAGE01" }))
+            .send()
+            .await
+            .expect("duplicate promo");
+        assert_eq!(dup_promo.status(), reqwest::StatusCode::CONFLICT);
+
+        // 5. DELETE /v1/account deletes player data across all collections
+        let del_res = http
+            .delete(format!("{base_url}/v1/account"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("DELETE /v1/account");
+        assert_eq!(del_res.status(), reqwest::StatusCode::OK);
+        let del_body: DeleteAccountResponse = del_res.json().await.unwrap();
+        assert_eq!(del_body.status, "deleted");
+        assert_eq!(del_body.user_id, uid);
+
+        assert_eq!(
+            state
+                .player_accounts()
+                .count_documents(doc! { "user_id": &uid })
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            state
+                .operative_instances()
+                .count_documents(doc! { "user_id": &uid })
+                .await
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            state
+                .promo_redemptions()
+                .count_documents(doc! { "user_id": &uid })
+                .await
+                .unwrap(),
+            0
+        );
+
+        let post_delete_profile = http
+            .get(format!("{base_url}/v1/profile"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("post-delete profile");
+        assert_eq!(post_delete_profile.status(), reqwest::StatusCode::NOT_FOUND);
 
         server_handle.abort();
     })

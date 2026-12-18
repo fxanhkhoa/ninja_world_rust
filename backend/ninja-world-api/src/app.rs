@@ -40,10 +40,15 @@ pub fn build_router(state: AppState) -> Router {
                 .filter(true),
         );
 
+    let v1_routes = Router::new()
+        .nest("/auth", crate::routes::auth::router())
+        .merge(crate::routes::profile::router())
+        .merge(crate::routes::patcher::router());
+
     Router::new()
         .route("/", get(index))
         .route("/health", get(health_check))
-        .nest("/v1/auth", crate::routes::auth::router())
+        .nest("/v1", v1_routes)
         .route("/swagger-ui", get(|| async { Redirect::to("/docs/") }))
         .route("/favicon.ico", get(favicon_ico))
         .route("/favicon.svg", get(favicon_svg))
@@ -420,6 +425,11 @@ mod tests {
         assert!(json["paths"]["/v1/auth/link"]["post"].is_object());
         assert!(json["paths"]["/v1/auth/refresh"]["post"].is_object());
         assert!(json["paths"]["/v1/auth/logout"]["post"].is_object());
+        assert!(json["paths"]["/v1/profile"]["get"].is_object());
+        assert!(json["paths"]["/v1/settings"]["put"].is_object());
+        assert!(json["paths"]["/v1/promo/redeem"]["post"].is_object());
+        assert!(json["paths"]["/v1/account"]["delete"].is_object());
+        assert!(json["paths"]["/v1/patch/manifest"]["get"].is_object());
         assert!(json["components"]["securitySchemes"]["bearer_auth"].is_object());
     }
 

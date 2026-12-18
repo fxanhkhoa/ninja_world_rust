@@ -49,7 +49,12 @@ ninja_world_rust/
             │   └── squad.rs               # SquadPreset, FormationPosition
             └── routes/
                 ├── mod.rs
-                └── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
+                ├── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
+                ├── patcher.rs             # /v1/patch/manifest (UE 5.8 pak metadata + regions)
+                └── profile.rs             # /v1/profile, /v1/settings, /v1/promo/redeem, /v1/account
+            └── services/
+                ├── mod.rs
+                └── stamina.rs             # Authoritative offline stamina regeneration calculator
         └── tests/
             ├── e2e_api.rs                 # Live HTTP & MongoDB E2E test suite
             └── fixtures_validation.rs     # Validates all 8 fixture JSON files & cross-refs
@@ -182,6 +187,14 @@ If MongoDB is unreachable, returns `503 Service Unavailable`.
 - **`POST /v1/auth/link`** *(Bearer JWT required)* — Upgrades a Guest account (or attaches another social provider) without losing progress.
 - **`POST /v1/auth/refresh`** — Rotates a refresh token (`refresh_token_version`) and issues a new JWT pair.
 - **`POST /v1/auth/logout`** *(Bearer JWT required)* — Increments `refresh_token_version` to revoke active refresh tokens.
+
+### Profile, Settings, Promo & Patcher (`/v1`)
+
+- **`GET /v1/profile`** *(Bearer JWT required)* — Recalculates offline stamina regeneration (1 / 5m up to `max_stamina`), persists if changed, and returns the full hydrated snapshot (`account`, `raiden_profile`, `operatives`, `gear`, `presets`, `campaign_progress`).
+- **`PUT /v1/settings`** *(Bearer JWT required)* — Validates and persists `settings_json` (including `battle_prefs`: `speed`, `auto_chain`, `ult_cam_anim`).
+- **`POST /v1/promo/redeem`** *(Bearer JWT required)* — Atomically redeems promo codes (`NEOEDO2099`, `KAGE01`, `SHADOWSYNC`) via unique `(user_id, code)` index (`409 Conflict` on duplicate).
+- **`DELETE /v1/account`** *(Bearer JWT required)* — Permanently deletes the player's documents across all 8 MongoDB collections.
+- **`GET /v1/patch/manifest?platform=desktop|mobile&version=1.0.0`** — Returns UE 5.8 differential `.pak` chunks and regional server endpoints.
 
 ### Standard Error Envelope
 

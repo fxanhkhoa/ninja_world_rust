@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::{DateTime, SecondsFormat, Utc};
 use mongodb::bson::{doc, Document};
 use mongodb::options::{ClientOptions, IndexOptions};
 use mongodb::{Client, Collection, Database, IndexModel};
@@ -27,6 +28,11 @@ pub mod collections {
     pub const CAMPAIGN_PROGRESS: &str = "campaign_progress";
     pub const BATTLE_SESSIONS: &str = "battle_sessions";
     pub const PROMO_REDEMPTIONS: &str = "promo_redemptions";
+}
+
+/// Formats a UTC timestamp as an RFC3339 string matching `chrono::DateTime<Utc>` serde encoding.
+pub fn rfc3339_timestamp(dt: DateTime<Utc>) -> String {
+    dt.to_rfc3339_opts(SecondsFormat::AutoSi, true)
 }
 
 /// Shared application state injected into Axum route handlers.
