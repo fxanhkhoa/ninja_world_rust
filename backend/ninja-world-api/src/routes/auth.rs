@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::db::AppState;
+use crate::db::{rfc3339_timestamp, AppState};
 use crate::error::{AppError, AppJson, AppResult, ErrorEnvelope};
 use crate::middleware::{issue_token_pair, verify_refresh_token, AuthUser, TokenPair};
 use crate::models::{
@@ -807,10 +807,6 @@ pub(crate) async fn logout(
     Ok(Json(LogoutResponse {
         status: "logged_out".to_string(),
     }))
-}
-
-fn rfc3339_timestamp(dt: DateTime<Utc>) -> String {
-    dt.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true)
 }
 
 fn ensure_account_active(account: &PlayerAccount) -> AppResult<()> {
