@@ -1,0 +1,88 @@
+[
+  {
+    "user_id": "usr_fixture_vet_01",
+    "operative_id": "raiden",
+    "display_name": "KAGE-01 // RAIDEN",
+    "level": 24,
+    "xp": 48500,
+    "cosmetic_shader_id": "void_violet_chrome",
+    "visor_style_id": "visor_tactical_hud_v3",
+    "plasma_blade_variant_id": "blade_monomolecular_cyan",
+    "unlocked_skill_nodes": [
+      "node_kage_protocol_01",
+      "node_shadow_step_02",
+      "node_displace_mastery_03",
+      "node_overclock_reflex_04"
+    ],
+    "equipped_trigger_protocols": [
+      "proto_ignite_displace",
+      "proto_stealth_opening"
+    ],
+    "starter_combo_sequence": [
+      "strike",
+      "displace"
+    ],
+    "gear_ids": [
+      "gear_vet_raiden_blade",
+      "gear_vet_raiden_rig",
+      "gear_vet_raiden_visor",
+      "gear_vet_raiden_boots",
+      "gear_vet_raiden_implant",
+      "gear_vet_raiden_core"
+    ],
+    "base_stats": {
+      "max_hp": 380,
+      "atk": 46,
+      "def": 70,
+      "spd": 89,
+      "crit_rate": 0.15,
+      "crit_damage": 1.5,
+      "energy_gain": 1.0,
+      "penetration": 0.1,
+      "starting_energy": 50
+    },
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-18T08:30:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "operative_id": "raiden",
+    "display_name": "KAGE-01 // RAIDEN",
+    "level": 1,
+    "xp": 0,
+    "cosmetic_shader_id": "neo_edo_obsidian",
+    "visor_style_id": "visor_cyan_mk1",
+    "plasma_blade_variant_id": "blade_neon_katana",
+    "unlocked_skill_nodes": [
+      "node_kage_protocol_01"
+    ],
+    "equipped_trigger_protocols": [
+      "proto_ignite_displace"
+    ],
+    "starter_combo_sequence": [
+      "strike",
+      "displace"
+    ],
+    "gear_ids": [
+      "gear_guest_raiden_blade",
+      "gear_guest_raiden_rig",
+      null,
+      null,
+      null,
+      null
+    ],
+    "base_stats": {
+      "max_hp": 380,
+      "atk": 46,
+      "def": 70,
+      "spd": 89,
+      "crit_rate": 0.15,
+      "crit_damage": 1.5,
+      "energy_gain": 1.0,
+      "penetration": 0.1,
+      "starting_energy": 50
+    },
+    "created_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  }
+]

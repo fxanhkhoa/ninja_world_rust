@@ -1,0 +1,62 @@
+[
+  {
+    "user_id": "usr_fixture_vet_01",
+    "preset_id": "preset_campaign",
+    "preset_name": "Campaign Alpha",
+    "is_active": true,
+    "slot_a_raiden_id": "raiden",
+    "slots_bcd": [
+      "reiko",
+      "jinx",
+      "xenon"
+    ],
+    "formation_positions": [
+      { "x": 1, "y": 1, "turn_priority": 1 },
+      { "x": 2, "y": 1, "turn_priority": 2 },
+      { "x": 0, "y": 2, "turn_priority": 3 },
+      { "x": 2, "y": 2, "turn_priority": 4 }
+    ],
+    "created_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-17T18:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_vet_01",
+    "preset_id": "preset_boss_rush",
+    "preset_name": "Kurogane Boss Rush",
+    "is_active": false,
+    "slot_a_raiden_id": "raiden",
+    "slots_bcd": [
+      "xenon",
+      "reiko",
+      "jinx"
+    ],
+    "formation_positions": [
+      { "x": 1, "y": 2, "turn_priority": 1 },
+      { "x": 2, "y": 0, "turn_priority": 2 },
+      { "x": 0, "y": 1, "turn_priority": 3 },
+      { "x": 1, "y": 3, "turn_priority": 4 }
+    ],
+    "created_at": "2026-12-06T12:00:00Z",
+    "updated_at": "2026-12-16T12:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "preset_id": "preset_01",
+    "preset_name": "Campaign Alpha",
+    "is_active": true,
+    "slot_a_raiden_id": "raiden",
+    "slots_bcd": [
+      "reiko",
+      "jinx",
+      "xenon"
+    ],
+    "formation_positions": [
+      { "x": 1, "y": 1, "turn_priority": 1 },
+      { "x": 2, "y": 1, "turn_priority": 2 },
+      { "x": 0, "y": 2, "turn_priority": 3 },
+      { "x": 2, "y": 2, "turn_priority": 4 }
+    ],
+    "created_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  }
+]

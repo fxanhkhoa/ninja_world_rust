@@ -1,0 +1,58 @@
+[
+  {
+    "user_id": "usr_fixture_vet_01",
+    "sector_id": "sector_01",
+    "stage_id": "sector_01_stage_1.1",
+    "unlocked": true,
+    "best_stars": 3,
+    "best_combo_chain": 11,
+    "clear_count": 6,
+    "first_cleared_at": "2026-12-01T10:15:00Z",
+    "last_attempted_at": "2026-12-14T10:00:00Z",
+    "updated_at": "2026-12-14T10:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_vet_01",
+    "sector_id": "sector_01",
+    "stage_id": "sector_01_stage_1.2",
+    "unlocked": true,
+    "best_stars": 3,
+    "best_combo_chain": 14,
+    "clear_count": 4,
+    "first_cleared_at": "2026-12-02T11:20:00Z",
+    "last_attempted_at": "2026-12-16T11:00:00Z",
+    "updated_at": "2026-12-16T11:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_vet_01",
+    "sector_id": "sector_01",
+    "stage_id": "sector_01_stage_1.3",
+    "unlocked": true,
+    "best_stars": 2,
+    "best_combo_chain": 9,
+    "clear_count": 1,
+    "first_cleared_at": "2026-12-17T21:10:00Z",
+    "last_attempted_at": "2026-12-17T21:10:00Z",
+    "updated_at": "2026-12-17T21:10:00Z"
+  },
+  {
+    "user_id": "usr_fixture_vet_01",
+    "sector_id": "sector_01",
+    "stage_id": "sector_01_stage_1.4",
+    "unlocked": true,
+    "best_stars": 0,
+    "best_combo_chain": 0,
+    "clear_count": 0,
+    "updated_at": "2026-12-17T21:10:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "sector_id": "sector_01",
+    "stage_id": "sector_01_stage_1.1",
+    "unlocked": true,
+    "best_stars": 0,
+    "best_combo_chain": 0,
+    "clear_count": 0,
+    "updated_at": "2026-12-18T09:00:00Z"
+  }
+]

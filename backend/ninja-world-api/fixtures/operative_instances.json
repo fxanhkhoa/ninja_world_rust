@@ -1,0 +1,194 @@
+[
+  {
+    "user_id": "usr_fixture_vet_01",
+    "operative_id": "reiko",
+    "display_name": "REIKO",
+    "archetype": "infiltrator",
+    "rarity": "syndicate",
+    "rank_stars": 5,
+    "level": 24,
+    "xp": 41200,
+    "skill_levels": {
+      "shadow_kunai": 5,
+      "phantom_sever": 4
+    },
+    "gear_ids": [
+      "gear_vet_reiko_blade",
+      null,
+      "gear_vet_reiko_visor",
+      null,
+      null,
+      null
+    ],
+    "base_hp": 340,
+    "base_atk": 54,
+    "base_def": 48,
+    "base_spd": 98,
+    "reactive_trigger_verb": "chain",
+    "reactive_trigger_desc": "Chains a high-crit kunai volley when an enemy is Displaced.",
+    "passive_synergy_desc": "+10% Squad SPD when paired with KAGE-01 Raiden.",
+    "ultimate_name": "Phantom Sever",
+    "recruited_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-18T08:30:00Z"
+  },
+  {
+    "user_id": "usr_fixture_vet_01",
+    "operative_id": "jinx",
+    "display_name": "JINX",
+    "archetype": "tech_hacker",
+    "rarity": "military",
+    "rank_stars": 4,
+    "level": 24,
+    "xp": 39800,
+    "skill_levels": {
+      "neural_breach": 4,
+      "blackout_pulse": 4
+    },
+    "gear_ids": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      "gear_vet_jinx_core"
+    ],
+    "base_hp": 310,
+    "base_atk": 48,
+    "base_def": 52,
+    "base_spd": 94,
+    "reactive_trigger_verb": "trigger",
+    "reactive_trigger_desc": "Detonates EMP overload on enemies hit by a Chain follow-up.",
+    "passive_synergy_desc": "+15% Squad Chain Trigger DMG and +10 Starting Energy.",
+    "ultimate_name": "Zero-Day Blackout",
+    "recruited_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-18T08:30:00Z"
+  },
+  {
+    "user_id": "usr_fixture_vet_01",
+    "operative_id": "xenon",
+    "display_name": "XENON",
+    "archetype": "heavy_sentinel",
+    "rarity": "military",
+    "rank_stars": 4,
+    "level": 23,
+    "xp": 36500,
+    "skill_levels": {
+      "aegis_slam": 4,
+      "orbital_bastion": 3
+    },
+    "gear_ids": [
+      null,
+      "gear_vet_xenon_rig",
+      null,
+      null,
+      null,
+      null
+    ],
+    "base_hp": 520,
+    "base_atk": 40,
+    "base_def": 92,
+    "base_spd": 72,
+    "reactive_trigger_verb": "execute",
+    "reactive_trigger_desc": "Executes staggered targets below 30% HP after Trigger ignition.",
+    "passive_synergy_desc": "Grants front-line barrier equal to 12% of Xenon Max HP.",
+    "ultimate_name": "Orbital Bastion",
+    "recruited_at": "2026-12-01T10:00:00Z",
+    "updated_at": "2026-12-18T08:30:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "operative_id": "reiko",
+    "display_name": "REIKO",
+    "archetype": "infiltrator",
+    "rarity": "prototype",
+    "rank_stars": 3,
+    "level": 1,
+    "xp": 0,
+    "skill_levels": {
+      "shadow_kunai": 1,
+      "phantom_sever": 1
+    },
+    "gear_ids": [
+      null,
+      null,
+      "gear_guest_reiko_visor",
+      null,
+      null,
+      null
+    ],
+    "base_hp": 340,
+    "base_atk": 54,
+    "base_def": 48,
+    "base_spd": 98,
+    "reactive_trigger_verb": "chain",
+    "reactive_trigger_desc": "Chains a high-crit kunai volley when an enemy is Displaced.",
+    "passive_synergy_desc": "+10% Squad SPD when paired with KAGE-01 Raiden.",
+    "ultimate_name": "Phantom Sever",
+    "recruited_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "operative_id": "jinx",
+    "display_name": "JINX",
+    "archetype": "tech_hacker",
+    "rarity": "prototype",
+    "rank_stars": 3,
+    "level": 1,
+    "xp": 0,
+    "skill_levels": {
+      "neural_breach": 1,
+      "blackout_pulse": 1
+    },
+    "gear_ids": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      "gear_guest_jinx_core"
+    ],
+    "base_hp": 310,
+    "base_atk": 48,
+    "base_def": 52,
+    "base_spd": 94,
+    "reactive_trigger_verb": "trigger",
+    "reactive_trigger_desc": "Detonates EMP overload on enemies hit by a Chain follow-up.",
+    "passive_synergy_desc": "+15% Squad Chain Trigger DMG and +10 Starting Energy.",
+    "ultimate_name": "Zero-Day Blackout",
+    "recruited_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  },
+  {
+    "user_id": "usr_fixture_guest_01",
+    "operative_id": "xenon",
+    "display_name": "XENON",
+    "archetype": "heavy_sentinel",
+    "rarity": "prototype",
+    "rank_stars": 3,
+    "level": 1,
+    "xp": 0,
+    "skill_levels": {
+      "aegis_slam": 1,
+      "orbital_bastion": 1
+    },
+    "gear_ids": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "base_hp": 520,
+    "base_atk": 40,
+    "base_def": 92,
+    "base_spd": 72,
+    "reactive_trigger_verb": "execute",
+    "reactive_trigger_desc": "Executes staggered targets below 30% HP after Trigger ignition.",
+    "passive_synergy_desc": "Grants front-line barrier equal to 12% of Xenon Max HP.",
+    "ultimate_name": "Orbital Bastion",
+    "recruited_at": "2026-12-18T09:00:00Z",
+    "updated_at": "2026-12-18T09:00:00Z"
+  }
+]
