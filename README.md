@@ -54,7 +54,8 @@ ninja_world_rust/
                 └── profile.rs             # /v1/profile, /v1/settings, /v1/promo/redeem, /v1/account
             └── services/
                 ├── mod.rs
-                └── stamina.rs             # Authoritative offline stamina regeneration calculator
+                ├── stamina.rs             # Authoritative offline stamina regeneration calculator
+                └── stat_compiler.rs       # Authoritative stat, set bonus, and 4-hero chain compiler
         └── tests/
             ├── e2e_api.rs                 # Live HTTP & MongoDB E2E test suite
             └── fixtures_validation.rs     # Validates all 8 fixture JSON files & cross-refs
