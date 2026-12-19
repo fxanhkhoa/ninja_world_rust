@@ -45,7 +45,8 @@ pub fn build_router(state: AppState) -> Router {
         .merge(crate::routes::profile::router())
         .merge(crate::routes::patcher::router())
         .merge(crate::routes::squad::router())
-        .merge(crate::routes::hero::router());
+        .merge(crate::routes::hero::router())
+        .merge(crate::routes::gear::router());
 
     Router::new()
         .route("/", get(index))
@@ -439,6 +440,13 @@ mod tests {
         assert!(json["paths"]["/v1/heroes/raiden/skill-tree/unlock"]["post"].is_object());
         assert!(json["paths"]["/v1/heroes/raiden/protocols"]["put"].is_object());
         assert!(json["paths"]["/v1/heroes/{operative_id}/upgrade"]["post"].is_object());
+        assert!(json["paths"]["/v1/gear"]["get"].is_object());
+        assert!(json["paths"]["/v1/gear/equip"]["post"].is_object());
+        assert!(json["paths"]["/v1/gear/auto-equip/{operative_id}"]["post"].is_object());
+        assert!(json["paths"]["/v1/gear/{gear_id}/enhance"]["post"].is_object());
+        assert!(json["paths"]["/v1/gear/forge"]["post"].is_object());
+        assert!(json["paths"]["/v1/gear/{gear_id}/flags"]["patch"].is_object());
+        assert!(json["paths"]["/v1/gear/dismantle"]["post"].is_object());
         assert!(json["components"]["securitySchemes"]["bearer_auth"].is_object());
     }
 

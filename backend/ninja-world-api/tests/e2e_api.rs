@@ -32,6 +32,10 @@ use ninja_world_api::models::{
     StatType,
 };
 use ninja_world_api::routes::auth::{AuthResponse, LinkProviderResponse, LogoutResponse};
+use ninja_world_api::routes::gear::{
+    AutoEquipResponse, DismantleGearResponse, EnhanceGearResponse, EquipGearResponse,
+    ForgeGearResponse, ListGearResponse, UpdateGearFlagsResponse,
+};
 use ninja_world_api::routes::hero::{
     HeroesRosterResponse, UnlockSkillNodeResponse, UpdateRaidenCosmeticsResponse,
     UpdateRaidenProtocolsResponse, UpgradeOperativeResponse,
@@ -1599,6 +1603,239 @@ async fn e2e_hero_raiden_cosmetics_skill_tree_protocols_and_companion_upgrades()
         assert_eq!(promote_body.remaining_credits, 6_500);
         assert_eq!(promote_body.remaining_trigger_chips, 2);
         assert_eq!(promote_body.remaining_cyber_cores, 35);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_gear_equip_auto_equip_enhance_milestones_forge_flags_and_dismantle() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Seed guest account (10,000 credits, 200 cyber_parts, 3 blueprints, 6 trigger_chips)
+        let auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("guest")
+            .json()
+            .await
+            .unwrap();
+        let uid = auth.player_account.user_id.clone();
+
+        // Top up credits slightly so forging + enhancing +3 fits cleanly
+        state
+            .player_accounts()
+            .update_one(
+                doc! { "user_id": &uid },
+                doc! { "$inc": { "credits": 20_000_i64, "cyber_parts": 300_i64 } },
+            )
+            .await
+            .expect("top up resources");
+
+        // 2. GET /v1/gear returns 6 starter items and 6 forge recipes
+        let list_res = http
+            .get(format!("{base_url}/v1/gear"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET /v1/gear");
+        assert_eq!(list_res.status(), reqwest::StatusCode::OK);
+        let initial_gear: ListGearResponse = list_res.json().await.unwrap();
+        assert_eq!(initial_gear.gear.len(), 6);
+        assert_eq!(initial_gear.forge_recipes.len(), 6);
+
+        let old_raiden_blade_id = initial_gear
+            .gear
+            .iter()
+            .find(|g| g.slot == GearSlot::PlasmaBlade && g.owner_operative_id.as_deref() == Some("raiden"))
+            .expect("starter raiden blade")
+            .gear_id
+            .clone();
+
+        // 3. POST /v1/gear/forge crafts a Ghost Protocol blade
+        let forge_res = http
+            .post(format!("{base_url}/v1/gear/forge"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "recipe_id": "recipe_ghost_blade" }))
+            .send()
+            .await
+            .expect("POST /v1/gear/forge");
+        assert_eq!(forge_res.status(), reqwest::StatusCode::OK);
+        let forged: ForgeGearResponse = forge_res.json().await.unwrap();
+        let forged_id = forged.gear.gear_id.clone();
+        assert_eq!(forged.gear.slot, GearSlot::PlasmaBlade);
+        assert_eq!(forged.gear.enhance_level, 1);
+        assert_eq!(forged.remaining_blueprints, 2);
+        assert_eq!(forged.remaining_trigger_chips, 4);
+        let credits_after_forge = forged.remaining_credits;
+
+        // 4. POST /v1/gear/{gear_id}/enhance twice (+1 -> +2 non-milestone, +2 -> +3 milestone)
+        let enh2_res = http
+            .post(format!("{base_url}/v1/gear/{forged_id}/enhance"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("enhance to +2");
+        assert_eq!(enh2_res.status(), reqwest::StatusCode::OK);
+        let enh2: EnhanceGearResponse = enh2_res.json().await.unwrap();
+        assert_eq!(enh2.gear.enhance_level, 2);
+        assert!(!enh2.outcome.milestone_triggered);
+        assert!(enh2.remaining_credits < credits_after_forge);
+
+        let enh3_res = http
+            .post(format!("{base_url}/v1/gear/{forged_id}/enhance"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("enhance to +3");
+        assert_eq!(enh3_res.status(), reqwest::StatusCode::OK);
+        let enh3: EnhanceGearResponse = enh3_res.json().await.unwrap();
+        assert_eq!(enh3.gear.enhance_level, 3);
+        assert!(enh3.outcome.milestone_triggered);
+        assert!(
+            enh3.outcome.rolled_substat.is_some() || enh3.outcome.boosted_substat.is_some(),
+            "milestone +3 must roll or boost a procedural substat"
+        );
+        assert!(enh3.remaining_credits < enh2.remaining_credits);
+
+        // 5. POST /v1/gear/equip swaps forged blade onto raiden and detaches old blade
+        let equip_res = http
+            .post(format!("{base_url}/v1/gear/equip"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "operative_id": "raiden",
+                "gear_id": &forged_id,
+            }))
+            .send()
+            .await
+            .expect("POST /v1/gear/equip");
+        assert_eq!(equip_res.status(), reqwest::StatusCode::OK);
+        let equip_body: EquipGearResponse = equip_res.json().await.unwrap();
+        assert_eq!(equip_body.equipped_gear_id.as_deref(), Some(forged_id.as_str()));
+        assert_eq!(
+            equip_body.unequipped_gear_id.as_deref(),
+            Some(old_raiden_blade_id.as_str())
+        );
+
+        // 6. POST /v1/gear/auto-equip/raiden equips open unequipped starter gear without stealing teammates' gear
+        let auto_res = http
+            .post(format!("{base_url}/v1/gear/auto-equip/raiden"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("POST /v1/gear/auto-equip/raiden");
+        assert_eq!(auto_res.status(), reqwest::StatusCode::OK);
+        let auto_body: AutoEquipResponse = auto_res.json().await.unwrap();
+        assert_eq!(auto_body.equipped_count, 4); // Blade + Rig + unequipped Boots + unequipped Implant
+        // Confirm Reiko's visor and Jinx's core were NOT stolen.
+        let reiko = state
+            .operative_instances()
+            .find_one(doc! { "user_id": &uid, "operative_id": "reiko" })
+            .await
+            .unwrap()
+            .unwrap();
+        let jinx = state
+            .operative_instances()
+            .find_one(doc! { "user_id": &uid, "operative_id": "jinx" })
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(reiko.equipped_gear(GearSlot::NeuralVisor).is_some());
+        assert!(jinx.equipped_gear(GearSlot::ProtocolCore).is_some());
+
+        // 7. PATCH flags protect old blade from dismantle (locked, then favorite)
+        let lock_res = http
+            .patch(format!("{base_url}/v1/gear/{old_raiden_blade_id}/flags"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "is_locked": true }))
+            .send()
+            .await
+            .expect("lock gear");
+        assert_eq!(lock_res.status(), reqwest::StatusCode::OK);
+        let locked_body: UpdateGearFlagsResponse = lock_res.json().await.unwrap();
+        assert!(locked_body.gear.is_locked);
+
+        let blocked_locked = http
+            .post(format!("{base_url}/v1/gear/dismantle"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "gear_ids": [&old_raiden_blade_id] }))
+            .send()
+            .await
+            .expect("dismantle locked");
+        assert_eq!(blocked_locked.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        let fav_res = http
+            .patch(format!("{base_url}/v1/gear/{old_raiden_blade_id}/flags"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "is_locked": false, "is_favorite": true }))
+            .send()
+            .await
+            .expect("favorite gear");
+        assert_eq!(fav_res.status(), reqwest::StatusCode::OK);
+
+        let blocked_fav = http
+            .post(format!("{base_url}/v1/gear/dismantle"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "gear_ids": [&old_raiden_blade_id] }))
+            .send()
+            .await
+            .expect("dismantle favorite");
+        assert_eq!(blocked_fav.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Unlock & unfavorite old blade, then bulk dismantle [old_blade, equipped_forged_blade]
+        let clear_res = http
+            .patch(format!("{base_url}/v1/gear/{old_raiden_blade_id}/flags"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "is_favorite": false }))
+            .send()
+            .await
+            .expect("clear favorite");
+        assert_eq!(clear_res.status(), reqwest::StatusCode::OK);
+
+        let credits_before_dismantle = state
+            .player_accounts()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .unwrap()
+            .credits;
+
+        let dismantle_res = http
+            .post(format!("{base_url}/v1/gear/dismantle"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "gear_ids": [&old_raiden_blade_id, &forged_id] }))
+            .send()
+            .await
+            .expect("bulk dismantle");
+        assert_eq!(dismantle_res.status(), reqwest::StatusCode::OK);
+        let dismantled: DismantleGearResponse = dismantle_res.json().await.unwrap();
+        assert_eq!(dismantled.dismantled_gear_ids, vec![old_raiden_blade_id.clone()]);
+        assert_eq!(dismantled.skipped.len(), 1);
+        assert_eq!(dismantled.skipped[0].gear_id, forged_id);
+        assert_eq!(dismantled.skipped[0].reason, "equipped");
+        assert!(dismantled.credits_gained > 0);
+        assert!(dismantled.cyber_parts_gained > 0);
+        assert_eq!(
+            dismantled.remaining_credits,
+            credits_before_dismantle + dismantled.credits_gained
+        );
+
+        let still_there = state
+            .cyber_gear_instances()
+            .find_one(doc! { "user_id": &uid, "gear_id": &old_raiden_blade_id })
+            .await
+            .unwrap();
+        assert!(still_there.is_none());
 
         server_handle.abort();
     })
