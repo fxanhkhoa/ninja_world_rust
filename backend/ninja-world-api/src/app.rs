@@ -44,7 +44,8 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/auth", crate::routes::auth::router())
         .merge(crate::routes::profile::router())
         .merge(crate::routes::patcher::router())
-        .merge(crate::routes::squad::router());
+        .merge(crate::routes::squad::router())
+        .merge(crate::routes::hero::router());
 
     Router::new()
         .route("/", get(index))
@@ -433,6 +434,11 @@ mod tests {
         assert!(json["paths"]["/v1/patch/manifest"]["get"].is_object());
         assert!(json["paths"]["/v1/squad/presets"]["get"].is_object());
         assert!(json["paths"]["/v1/squad/presets/{preset_id}"]["put"].is_object());
+        assert!(json["paths"]["/v1/heroes"]["get"].is_object());
+        assert!(json["paths"]["/v1/heroes/raiden/cosmetics"]["put"].is_object());
+        assert!(json["paths"]["/v1/heroes/raiden/skill-tree/unlock"]["post"].is_object());
+        assert!(json["paths"]["/v1/heroes/raiden/protocols"]["put"].is_object());
+        assert!(json["paths"]["/v1/heroes/{operative_id}/upgrade"]["post"].is_object());
         assert!(json["components"]["securitySchemes"]["bearer_auth"].is_object());
     }
 

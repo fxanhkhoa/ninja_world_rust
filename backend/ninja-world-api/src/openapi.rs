@@ -6,13 +6,19 @@ use crate::error::{ErrorBody, ErrorEnvelope};
 use crate::middleware::TokenPair;
 use crate::models::{
     AccountStatus, AuthLink, AuthProvider, BattlePrefs, CampaignProgress, CombatVerb,
-    CustomHeroProfile, CyberGearInstance, FormationPosition, GearRarity, GearSlot, GearSubStat,
-    OperativeArchetype, OperativeInstance, PlayerAccount, PlayerSettings, PromoRedemption,
-    SquadPreset, StatBlock, StatType,
+    CompiledOperativePayload, CustomHeroProfile, CyberGearInstance, FormationPosition, GearRarity,
+    GearSlot, GearSubStat, OperativeArchetype, OperativeInstance, PlayerAccount, PlayerSettings,
+    PromoRedemption, SquadPreset, StatBlock, StatType,
 };
 use crate::routes::auth::{
     AuthResponse, GuestAuthRequest, LinkProviderRequest, LinkProviderResponse, LogoutResponse,
     OAuthLoginRequest, RefreshTokenRequest,
+};
+use crate::routes::hero::{
+    CompanionUpgradeAction, CompanionWithCompiled, HeroesRosterResponse, SkillNodeCatalogEntry,
+    UnlockSkillNodeRequest, UnlockSkillNodeResponse, UpdateRaidenCosmeticsRequest,
+    UpdateRaidenCosmeticsResponse, UpdateRaidenProtocolsRequest, UpdateRaidenProtocolsResponse,
+    UpgradeOperativeRequest, UpgradeOperativeResponse,
 };
 use crate::routes::patcher::{PakPatchChunk, PatchManifestResponse, ServerRegion};
 use crate::routes::profile::{
@@ -23,7 +29,7 @@ use crate::routes::squad::{
     ListSquadPresetsResponse, SquadPresetWithSummary, UpsertSquadPresetRequest,
     UpsertSquadPresetResponse,
 };
-use crate::services::{ActiveSetBonus, ChainLinkStatus, ChainSynergyReport};
+use crate::services::{ActiveSetBonus, ChainLinkStatus, ChainSynergyReport, CompiledOperativeDetail};
 
 /// Compile-time OpenAPI 3.1 specification for the Ninja World API.
 #[derive(OpenApi)]
@@ -46,6 +52,11 @@ use crate::services::{ActiveSetBonus, ChainLinkStatus, ChainSynergyReport};
         crate::routes::patcher::get_patch_manifest,
         crate::routes::squad::list_presets,
         crate::routes::squad::upsert_preset,
+        crate::routes::hero::get_heroes,
+        crate::routes::hero::update_raiden_cosmetics,
+        crate::routes::hero::unlock_raiden_skill_node,
+        crate::routes::hero::update_raiden_protocols,
+        crate::routes::hero::upgrade_operative,
     ),
     components(schemas(
         HealthResponse,
@@ -75,6 +86,20 @@ use crate::services::{ActiveSetBonus, ChainLinkStatus, ChainSynergyReport};
         ChainSynergyReport,
         ChainLinkStatus,
         ActiveSetBonus,
+        HeroesRosterResponse,
+        CompanionWithCompiled,
+        SkillNodeCatalogEntry,
+        UpdateRaidenCosmeticsRequest,
+        UpdateRaidenCosmeticsResponse,
+        UnlockSkillNodeRequest,
+        UnlockSkillNodeResponse,
+        UpdateRaidenProtocolsRequest,
+        UpdateRaidenProtocolsResponse,
+        CompanionUpgradeAction,
+        UpgradeOperativeRequest,
+        UpgradeOperativeResponse,
+        CompiledOperativeDetail,
+        CompiledOperativePayload,
         PlayerAccount,
         AuthLink,
         AuthProvider,
@@ -102,7 +127,8 @@ use crate::services::{ActiveSetBonus, ChainLinkStatus, ChainSynergyReport};
         (name = "Auth", description = "Guest play, social OAuth, account linking, and JWT lifecycle"),
         (name = "Profile", description = "Player hydration, stamina regen, settings, promo redemption, and account deletion"),
         (name = "Patcher", description = "UE 5.8 differential pak manifest and regional server discovery"),
-        (name = "Squad", description = "4-hero tactical squad presets, formation validation, and chain synergy compilation")
+        (name = "Squad", description = "4-hero tactical squad presets, formation validation, and chain synergy compilation"),
+        (name = "Heroes", description = "KAGE-01 Raiden cosmetics, skill tree unlocks, protocols, and companion upgrades")
     )
 )]
 pub struct ApiDoc;

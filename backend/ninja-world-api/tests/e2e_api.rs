@@ -32,6 +32,10 @@ use ninja_world_api::models::{
     StatType,
 };
 use ninja_world_api::routes::auth::{AuthResponse, LinkProviderResponse, LogoutResponse};
+use ninja_world_api::routes::hero::{
+    HeroesRosterResponse, UnlockSkillNodeResponse, UpdateRaidenCosmeticsResponse,
+    UpdateRaidenProtocolsResponse, UpgradeOperativeResponse,
+};
 use ninja_world_api::routes::patcher::PatchManifestResponse;
 use ninja_world_api::routes::profile::{
     DeleteAccountResponse, ProfileResponse, RedeemPromoResponse, UpdateSettingsResponse,
@@ -1338,6 +1342,263 @@ async fn e2e_squad_presets_list_validate_and_upsert_persists_with_compiled_power
             .await
             .expect("6th preset over limit");
         assert_eq!(sixth_res.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_hero_raiden_cosmetics_skill_tree_protocols_and_companion_upgrades() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Seed guest account (10,000 credits, 200 cyber_parts, 6 trigger_chips, 50 cyber_cores, Raiden xp=0)
+        let auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("guest")
+            .json()
+            .await
+            .unwrap();
+        let uid = auth.player_account.user_id.clone();
+
+        // 2. GET /v1/heroes returns Raiden + 3 companions + 6-node skill tree catalog
+        let roster_res = http
+            .get(format!("{base_url}/v1/heroes"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET /v1/heroes");
+        assert_eq!(roster_res.status(), reqwest::StatusCode::OK);
+        let roster: HeroesRosterResponse = roster_res.json().await.unwrap();
+        assert_eq!(roster.raiden.operative_id, "raiden");
+        assert_eq!(roster.companions.len(), 3);
+        assert_eq!(roster.skill_tree_catalog.len(), 6);
+        let base_spd = roster.raiden_compiled.payload.final_spd;
+        let base_reiko_power = roster
+            .companions
+            .iter()
+            .find(|c| c.operative.operative_id == "reiko")
+            .unwrap()
+            .compiled
+            .operative_power;
+
+        // 3. PUT /v1/heroes/raiden/cosmetics accepts valid IDs and rejects unknown with 400
+        let bad_cosmetic = http
+            .put(format!("{base_url}/v1/heroes/raiden/cosmetics"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "cosmetic_shader_id": "invalid_shader",
+                "visor_style_id": "visor_hud_v2",
+                "plasma_blade_variant_id": "blade_void_edge",
+            }))
+            .send()
+            .await
+            .expect("invalid cosmetics");
+        assert_eq!(bad_cosmetic.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        let cosmetic_res = http
+            .put(format!("{base_url}/v1/heroes/raiden/cosmetics"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "cosmetic_shader_id": "void_violet_chrome",
+                "visor_style_id": "visor_tactical_hud_v3",
+                "plasma_blade_variant_id": "blade_void_edge",
+            }))
+            .send()
+            .await
+            .expect("valid cosmetics");
+        assert_eq!(cosmetic_res.status(), reqwest::StatusCode::OK);
+        let cosmetic_body: UpdateRaidenCosmeticsResponse = cosmetic_res.json().await.unwrap();
+        assert_eq!(cosmetic_body.raiden.cosmetic_shader_id, "void_violet_chrome");
+
+        // 4. PUT /v1/heroes/raiden/protocols updates protocols + combo sequence and rejects unknown
+        let bad_proto = http
+            .put(format!("{base_url}/v1/heroes/raiden/protocols"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "equipped_trigger_protocols": ["proto_unknown"],
+                "starter_combo_sequence": ["strike", "displace"],
+            }))
+            .send()
+            .await
+            .expect("invalid protocol");
+        assert_eq!(bad_proto.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        let proto_res = http
+            .put(format!("{base_url}/v1/heroes/raiden/protocols"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "equipped_trigger_protocols": ["proto_ignite_displace", "proto_stealth_opening"],
+                "starter_combo_sequence": ["strike", "displace"],
+            }))
+            .send()
+            .await
+            .expect("valid protocols");
+        assert_eq!(proto_res.status(), reqwest::StatusCode::OK);
+        let proto_body: UpdateRaidenProtocolsResponse = proto_res.json().await.unwrap();
+        assert_eq!(proto_body.raiden.equipped_trigger_protocols.len(), 2);
+
+        // 5. POST /v1/heroes/raiden/skill-tree/unlock checks prerequisites, XP, credits, and duplicates
+        let missing_prereq = http
+            .post(format!("{base_url}/v1/heroes/raiden/skill-tree/unlock"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "node_id": "node_displace_mastery_03" }))
+            .send()
+            .await
+            .expect("missing prerequisite");
+        assert_eq!(missing_prereq.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Insufficient XP (Raiden starts at xp=0, node_shadow_step_02 requires 1,000 XP)
+        let low_xp_res = http
+            .post(format!("{base_url}/v1/heroes/raiden/skill-tree/unlock"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "node_id": "node_shadow_step_02" }))
+            .send()
+            .await
+            .expect("insufficient xp");
+        assert_eq!(low_xp_res.status(), reqwest::StatusCode::BAD_REQUEST);
+        let acc_after_fail = state
+            .player_accounts()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(acc_after_fail.credits, 10_000);
+
+        // Seed Raiden XP = 5,000 and unlock node_shadow_step_02 (cost: 5,000 credits, 1,000 XP, +8 SPD)
+        state
+            .custom_hero_profiles()
+            .update_one(
+                doc! { "user_id": &uid },
+                doc! { "$set": { "xp": 5_000_i64 } },
+            )
+            .await
+            .expect("seed raiden xp");
+
+        let unlock_res = http
+            .post(format!("{base_url}/v1/heroes/raiden/skill-tree/unlock"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "node_id": "node_shadow_step_02" }))
+            .send()
+            .await
+            .expect("unlock node_shadow_step_02");
+        assert_eq!(unlock_res.status(), reqwest::StatusCode::OK);
+        let unlocked: UnlockSkillNodeResponse = unlock_res.json().await.unwrap();
+        assert_eq!(unlocked.unlocked_node_id, "node_shadow_step_02");
+        assert_eq!(unlocked.remaining_credits, 5_000);
+        assert_eq!(unlocked.remaining_hero_xp, 4_000);
+        assert!(unlocked.compiled.payload.final_spd >= base_spd + 8);
+        assert!(unlocked
+            .raiden
+            .unlocked_skill_nodes
+            .contains(&"node_shadow_step_02".to_string()));
+
+        // Duplicate unlock returns 409 CONFLICT without re-deducting
+        let dup_unlock = http
+            .post(format!("{base_url}/v1/heroes/raiden/skill-tree/unlock"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "node_id": "node_shadow_step_02" }))
+            .send()
+            .await
+            .expect("duplicate unlock");
+        assert_eq!(dup_unlock.status(), reqwest::StatusCode::CONFLICT);
+        let acc_after_dup = state
+            .player_accounts()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(acc_after_dup.credits, 5_000);
+
+        // 6. POST /v1/heroes/raiden/upgrade is rejected with 400
+        let raiden_upgrade = http
+            .post(format!("{base_url}/v1/heroes/raiden/upgrade"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "action": "level_up", "levels": 1 }))
+            .send()
+            .await
+            .expect("raiden upgrade rejected");
+        assert_eq!(raiden_upgrade.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // 7. Companion upgrades: level_up, upgrade_skill, promote_rank (insufficient then sufficient)
+        let lvl_res = http
+            .post(format!("{base_url}/v1/heroes/reiko/upgrade"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "action": "level_up", "levels": 2 }))
+            .send()
+            .await
+            .expect("reiko level_up");
+        assert_eq!(lvl_res.status(), reqwest::StatusCode::OK);
+        let lvl_body: UpgradeOperativeResponse = lvl_res.json().await.unwrap();
+        assert_eq!(lvl_body.operative.level, 3);
+        assert_eq!(lvl_body.credits_spent, 1_500);
+        assert_eq!(lvl_body.cyber_parts_spent, 30);
+        assert_eq!(lvl_body.remaining_credits, 3_500);
+        assert_eq!(lvl_body.remaining_cyber_parts, 170);
+        assert!(lvl_body.compiled.operative_power > base_reiko_power);
+
+        let skill_res = http
+            .post(format!("{base_url}/v1/heroes/reiko/upgrade"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({
+                "action": "upgrade_skill",
+                "skill_id": "shadow_kunai",
+            }))
+            .send()
+            .await
+            .expect("reiko upgrade_skill");
+        assert_eq!(skill_res.status(), reqwest::StatusCode::OK);
+        let skill_body: UpgradeOperativeResponse = skill_res.json().await.unwrap();
+        assert_eq!(skill_body.operative.skill_levels.get("shadow_kunai"), Some(&2));
+        assert_eq!(skill_body.remaining_credits, 2_500);
+        assert_eq!(skill_body.remaining_trigger_chips, 5);
+
+        // Promote rank 3 -> 4 costs 6,000 credits (currently 2,500) -> 400
+        let poor_promote = http
+            .post(format!("{base_url}/v1/heroes/reiko/upgrade"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "action": "promote_rank" }))
+            .send()
+            .await
+            .expect("poor promote_rank");
+        assert_eq!(poor_promote.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // Top up credits and retry promote_rank -> 200
+        state
+            .player_accounts()
+            .update_one(
+                doc! { "user_id": &uid },
+                doc! { "$inc": { "credits": 10_000_i64 } },
+            )
+            .await
+            .expect("top up credits");
+
+        let promote_res = http
+            .post(format!("{base_url}/v1/heroes/reiko/upgrade"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "action": "promote_rank" }))
+            .send()
+            .await
+            .expect("promote_rank");
+        assert_eq!(promote_res.status(), reqwest::StatusCode::OK);
+        let promote_body: UpgradeOperativeResponse = promote_res.json().await.unwrap();
+        assert_eq!(promote_body.operative.rank_stars, 4);
+        assert_eq!(promote_body.credits_spent, 6_000);
+        assert_eq!(promote_body.trigger_chips_spent, 3);
+        assert_eq!(promote_body.cyber_cores_spent, 15);
+        assert_eq!(promote_body.remaining_credits, 6_500);
+        assert_eq!(promote_body.remaining_trigger_chips, 2);
+        assert_eq!(promote_body.remaining_cyber_cores, 35);
 
         server_handle.abort();
     })
