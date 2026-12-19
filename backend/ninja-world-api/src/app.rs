@@ -47,7 +47,8 @@ pub fn build_router(state: AppState) -> Router {
         .merge(crate::routes::squad::router())
         .merge(crate::routes::hero::router())
         .merge(crate::routes::gear::router())
-        .merge(crate::routes::campaign::router());
+        .merge(crate::routes::campaign::router())
+        .merge(crate::routes::combat::router());
 
     Router::new()
         .route("/", get(index))
@@ -450,6 +451,8 @@ mod tests {
         assert!(json["paths"]["/v1/gear/dismantle"]["post"].is_object());
         assert!(json["paths"]["/v1/campaign/stages"]["get"].is_object());
         assert!(json["paths"]["/v1/campaign/sweep"]["post"].is_object());
+        assert!(json["paths"]["/v1/combat/start"]["post"].is_object());
+        assert!(json["paths"]["/v1/combat/complete"]["post"].is_object());
         assert!(json["components"]["securitySchemes"]["bearer_auth"].is_object());
     }
 
