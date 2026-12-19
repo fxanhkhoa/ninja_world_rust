@@ -32,6 +32,7 @@ use ninja_world_api::models::{
     StatType,
 };
 use ninja_world_api::routes::auth::{AuthResponse, LinkProviderResponse, LogoutResponse};
+use ninja_world_api::routes::campaign::{CampaignStagesResponse, CampaignSweepResponse};
 use ninja_world_api::routes::gear::{
     AutoEquipResponse, DismantleGearResponse, EnhanceGearResponse, EquipGearResponse,
     ForgeGearResponse, ListGearResponse, UpdateGearFlagsResponse,
@@ -1836,6 +1837,175 @@ async fn e2e_gear_equip_auto_equip_enhance_milestones_forge_flags_and_dismantle(
             .await
             .unwrap();
         assert!(still_there.is_none());
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_campaign_stages_merge_and_three_star_auto_sweep() {
+    with_isolated_db(|config, db| async move {
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Seed guest account (120/120 stamina, stage 1.1 unlocked at 0 stars)
+        let auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/guest"))
+            .send()
+            .await
+            .expect("guest")
+            .json()
+            .await
+            .unwrap();
+        let uid = auth.player_account.user_id.clone();
+
+        // 2. GET /v1/campaign/stages returns 4 sectors / 10 stages; 1.1 unlocked, 1.2 locked
+        let initial_res = http
+            .get(format!("{base_url}/v1/campaign/stages"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET /v1/campaign/stages");
+        assert_eq!(initial_res.status(), reqwest::StatusCode::OK);
+        let initial: CampaignStagesResponse = initial_res.json().await.unwrap();
+        assert_eq!(initial.sectors.len(), 4);
+        assert_eq!(
+            initial
+                .sectors
+                .iter()
+                .map(|s| s.stages.len())
+                .sum::<usize>(),
+            10
+        );
+        assert!(initial.sectors[0].stages[0].unlocked);
+        assert!(!initial.sectors[0].stages[0].auto_sweep_unlocked);
+        assert!(!initial.sectors[0].stages[1].unlocked);
+
+        // 3. Auto-Sweep fails with 403 when stage has 0 stars; stamina untouched
+        let zero_sweep = http
+            .post(format!("{base_url}/v1/campaign/sweep"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "stage_id": "sector_01_stage_1.1", "count": 1 }))
+            .send()
+            .await
+            .expect("0-star sweep");
+        assert_eq!(zero_sweep.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // 4. Auto-Sweep still fails with 403 at 2 stars
+        state
+            .campaign_progress()
+            .update_one(
+                doc! { "user_id": &uid, "stage_id": "sector_01_stage_1.1" },
+                doc! { "$set": { "best_stars": 2_i64, "clear_count": 1_i64 } },
+            )
+            .await
+            .expect("set 2 stars");
+
+        let two_sweep = http
+            .post(format!("{base_url}/v1/campaign/sweep"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "stage_id": "sector_01_stage_1.1", "count": 1 }))
+            .send()
+            .await
+            .expect("2-star sweep");
+        assert_eq!(two_sweep.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // Stamina must remain untouched after rejected sweeps
+        let acc_untouched = state
+            .player_accounts()
+            .find_one(doc! { "user_id": &uid })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(acc_untouched.current_stamina, 120);
+
+        // 5. Promote stage 1.1 to 3 stars -> unlocks Auto-Sweep on 1.1 and unlocks 1.2
+        state
+            .campaign_progress()
+            .update_one(
+                doc! { "user_id": &uid, "stage_id": "sector_01_stage_1.1" },
+                doc! { "$set": { "best_stars": 3_i64, "clear_count": 1_i64 } },
+            )
+            .await
+            .expect("set 3 stars");
+
+        let unlocked_stages: CampaignStagesResponse = http
+            .get(format!("{base_url}/v1/campaign/stages"))
+            .bearer_auth(&auth.access_token)
+            .send()
+            .await
+            .expect("GET stages after 3 stars")
+            .json()
+            .await
+            .unwrap();
+        assert!(unlocked_stages.sectors[0].stages[0].auto_sweep_unlocked);
+        assert!(unlocked_stages.sectors[0].stages[1].unlocked);
+
+        // 6. Sweep 3x on stage 1.1 (cost: 6 * 3 = 18 stamina) -> 200 OK & persisted rewards
+        let sweep_res = http
+            .post(format!("{base_url}/v1/campaign/sweep"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "stage_id": "sector_01_stage_1.1", "count": 3 }))
+            .send()
+            .await
+            .expect("3-star sweep");
+        assert_eq!(sweep_res.status(), reqwest::StatusCode::OK);
+        let swept: CampaignSweepResponse = sweep_res.json().await.unwrap();
+        assert_eq!(swept.sweep_count, 3);
+        assert_eq!(swept.stamina_spent, 18);
+        assert_eq!(swept.remaining_stamina, 102);
+        assert!(swept.updated_credits > acc_untouched.credits);
+        assert!(swept.updated_cyber_parts > acc_untouched.cyber_parts);
+        assert!(swept.updated_trigger_chips > acc_untouched.trigger_chips);
+        assert_eq!(swept.updated_hero_xp, 1_350);
+
+        let prog_after = state
+            .campaign_progress()
+            .find_one(doc! { "user_id": &uid, "stage_id": "sector_01_stage_1.1" })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(prog_after.clear_count, 4);
+
+        // 7. Low stamina sweep returns 422 VALIDATION_ERROR; unknown stage returns 404 NOT_FOUND
+        state
+            .player_accounts()
+            .update_one(
+                doc! { "user_id": &uid },
+                doc! {
+                    "$set": {
+                        "current_stamina": 5_i64,
+                        "last_stamina_timestamp": rfc3339_timestamp(Utc::now()),
+                    }
+                },
+            )
+            .await
+            .expect("lower stamina");
+
+        let low_stamina_res = http
+            .post(format!("{base_url}/v1/campaign/sweep"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "stage_id": "sector_01_stage_1.1", "count": 1 }))
+            .send()
+            .await
+            .expect("low stamina sweep");
+        assert_eq!(low_stamina_res.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
+
+        let unknown_stage = http
+            .post(format!("{base_url}/v1/campaign/sweep"))
+            .bearer_auth(&auth.access_token)
+            .json(&serde_json::json!({ "stage_id": "sector_99_stage_9.9", "count": 1 }))
+            .send()
+            .await
+            .expect("unknown stage sweep");
+        assert_eq!(unknown_stage.status(), reqwest::StatusCode::NOT_FOUND);
 
         server_handle.abort();
     })

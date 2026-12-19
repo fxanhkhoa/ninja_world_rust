@@ -50,6 +50,7 @@ ninja_world_rust/
             └── routes/
                 ├── mod.rs
                 ├── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
+                ├── campaign.rs            # /v1/campaign/stages, /v1/campaign/sweep (3-star Auto-Sweep)
                 ├── gear.rs                # /v1/gear, /equip, /auto-equip, /enhance, /forge, /flags, /dismantle
                 ├── hero.rs                # /v1/heroes, /raiden/cosmetics, /skill-tree/unlock, /protocols, /{operative_id}/upgrade
                 ├── patcher.rs             # /v1/patch/manifest (UE 5.8 pak metadata + regions)
