@@ -50,12 +50,14 @@ ninja_world_rust/
             └── routes/
                 ├── mod.rs
                 ├── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
+                ├── gear.rs                # /v1/gear, /equip, /auto-equip, /enhance, /forge, /flags, /dismantle
                 ├── hero.rs                # /v1/heroes, /raiden/cosmetics, /skill-tree/unlock, /protocols, /{operative_id}/upgrade
                 ├── patcher.rs             # /v1/patch/manifest (UE 5.8 pak metadata + regions)
                 ├── profile.rs             # /v1/profile, /v1/settings, /v1/promo/redeem, /v1/account
                 └── squad.rs               # /v1/squad/presets, /v1/squad/presets/{preset_id}
             └── services/
                 ├── mod.rs
+                ├── gear_service.rs        # +1..+15 enhance milestones, forge recipes, auto-equip, dismantle
                 ├── stamina.rs             # Authoritative offline stamina regeneration calculator
                 └── stat_compiler.rs       # Authoritative stat, set bonus, and 4-hero chain compiler
         └── tests/
