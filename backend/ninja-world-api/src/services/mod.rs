@@ -1,7 +1,14 @@
+pub mod combat_service;
 pub mod gear_service;
 pub mod stamina;
 pub mod stat_compiler;
 
+pub use combat_service::{
+    build_combat_input_contract, build_enemy_wave, compute_combat_rewards, generate_seed_salt,
+    generate_session_id, is_stage_unlocked_for_combat, seed_from_replay_seed,
+    validate_combat_output, COMBAT_CONTRACT_VERSION, FTUE_STAGE_ID, MAX_ALLOWED_COMBO_CHAIN,
+    MAX_ALLOWED_TURNS, MAX_STARS,
+};
 pub use gear_service::{
     apply_enhancement_step, craft_gear_from_recipe, dismantle_yield, enhance_cost,
     evaluate_dismantle, find_forge_recipe, forge_recipes_catalog, initial_substat_count,

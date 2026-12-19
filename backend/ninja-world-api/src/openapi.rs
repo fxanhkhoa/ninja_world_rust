@@ -5,11 +5,12 @@ use crate::app::HealthResponse;
 use crate::error::{ErrorBody, ErrorEnvelope};
 use crate::middleware::TokenPair;
 use crate::models::{
-    AccountStatus, AuthLink, AuthProvider, BattlePrefs, CampaignProgress, CombatVerb,
-    CompiledOperativePayload, CustomHeroProfile, CyberGearInstance, FormationPosition,
-    GearForgeRecipe, GearRarity, GearSlot, GearSubStat, LootReward, OperativeArchetype,
-    OperativeInstance, PlayerAccount, PlayerSettings, PromoRedemption, SquadPreset,
-    StageDefinition, StageMasteryCriteria, StatBlock, StatType,
+    AccountStatus, AuthLink, AuthProvider, BattlePrefs, CampaignProgress, CombatInputContract,
+    CombatOutputContract, CombatVerb, CompiledOperativePayload, CustomHeroProfile,
+    CyberGearInstance, FormationPosition, GearForgeRecipe, GearRarity, GearSlot, GearSubStat,
+    LootReward, OperativeArchetype, OperativeCombatAnalytics, OperativeInstance, OutcomeEvaluation,
+    OutcomeStatus, PerformanceTelemetry, PlayerAccount, PlayerSettings, PromoRedemption,
+    SquadPreset, StageDefinition, StageMasteryCriteria, StatBlock, StatType,
 };
 use crate::routes::auth::{
     AuthResponse, GuestAuthRequest, LinkProviderRequest, LinkProviderResponse, LogoutResponse,
@@ -18,6 +19,9 @@ use crate::routes::auth::{
 use crate::routes::campaign::{
     CampaignSectorView, CampaignStageView, CampaignStagesResponse, CampaignSweepRequest,
     CampaignSweepResponse, StageRewardTable,
+};
+use crate::routes::combat::{
+    CompleteCombatRequest, CompleteCombatResponse, StartCombatRequest, StartCombatResponse,
 };
 use crate::routes::gear::{
     AutoEquipResponse, DismantleGearRequest, DismantleGearResponse, EnhanceGearResponse,
@@ -79,6 +83,8 @@ use crate::services::{
         crate::routes::gear::dismantle_gear,
         crate::routes::campaign::get_campaign_stages,
         crate::routes::campaign::sweep_campaign_stage,
+        crate::routes::combat::start_combat,
+        crate::routes::combat::complete_combat,
     ),
     components(schemas(
         HealthResponse,
@@ -145,6 +151,16 @@ use crate::services::{
         StageDefinition,
         StageMasteryCriteria,
         LootReward,
+        StartCombatRequest,
+        StartCombatResponse,
+        CompleteCombatRequest,
+        CompleteCombatResponse,
+        CombatInputContract,
+        CombatOutputContract,
+        OutcomeEvaluation,
+        OutcomeStatus,
+        PerformanceTelemetry,
+        OperativeCombatAnalytics,
         PlayerAccount,
         AuthLink,
         AuthProvider,
@@ -175,7 +191,8 @@ use crate::services::{
         (name = "Squad", description = "4-hero tactical squad presets, formation validation, and chain synergy compilation"),
         (name = "Heroes", description = "KAGE-01 Raiden cosmetics, skill tree unlocks, protocols, and companion upgrades"),
         (name = "Gear", description = "Cyber-Gear inventory, equip/auto-equip, +1..+15 enhancement milestones, forging, and bulk dismantle"),
-        (name = "Campaign", description = "Project Void sector map, stage progress merge, and 3-star Auto-Sweep")
+        (name = "Campaign", description = "Project Void sector map, stage progress merge, and 3-star Auto-Sweep"),
+        (name = "Combat", description = "Authoritative combat session issuance (INPUT_CONTRACT.JSON) and output validation (OUTPUT_CONTRACT.JSON)")
     )
 )]
 pub struct ApiDoc;
