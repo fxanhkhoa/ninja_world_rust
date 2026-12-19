@@ -7,12 +7,17 @@ use crate::middleware::TokenPair;
 use crate::models::{
     AccountStatus, AuthLink, AuthProvider, BattlePrefs, CampaignProgress, CombatVerb,
     CompiledOperativePayload, CustomHeroProfile, CyberGearInstance, FormationPosition,
-    GearForgeRecipe, GearRarity, GearSlot, GearSubStat, OperativeArchetype, OperativeInstance,
-    PlayerAccount, PlayerSettings, PromoRedemption, SquadPreset, StatBlock, StatType,
+    GearForgeRecipe, GearRarity, GearSlot, GearSubStat, LootReward, OperativeArchetype,
+    OperativeInstance, PlayerAccount, PlayerSettings, PromoRedemption, SquadPreset,
+    StageDefinition, StageMasteryCriteria, StatBlock, StatType,
 };
 use crate::routes::auth::{
     AuthResponse, GuestAuthRequest, LinkProviderRequest, LinkProviderResponse, LogoutResponse,
     OAuthLoginRequest, RefreshTokenRequest,
+};
+use crate::routes::campaign::{
+    CampaignSectorView, CampaignStageView, CampaignStagesResponse, CampaignSweepRequest,
+    CampaignSweepResponse, StageRewardTable,
 };
 use crate::routes::gear::{
     AutoEquipResponse, DismantleGearRequest, DismantleGearResponse, EnhanceGearResponse,
@@ -72,6 +77,8 @@ use crate::services::{
         crate::routes::gear::forge_gear,
         crate::routes::gear::update_gear_flags,
         crate::routes::gear::dismantle_gear,
+        crate::routes::campaign::get_campaign_stages,
+        crate::routes::campaign::sweep_campaign_stage,
     ),
     components(schemas(
         HealthResponse,
@@ -129,6 +136,15 @@ use crate::services::{
         GearForgeRecipe,
         EnhancementOutcome,
         DismantleSkip,
+        CampaignStagesResponse,
+        CampaignSectorView,
+        CampaignStageView,
+        StageRewardTable,
+        CampaignSweepRequest,
+        CampaignSweepResponse,
+        StageDefinition,
+        StageMasteryCriteria,
+        LootReward,
         PlayerAccount,
         AuthLink,
         AuthProvider,
@@ -158,7 +174,8 @@ use crate::services::{
         (name = "Patcher", description = "UE 5.8 differential pak manifest and regional server discovery"),
         (name = "Squad", description = "4-hero tactical squad presets, formation validation, and chain synergy compilation"),
         (name = "Heroes", description = "KAGE-01 Raiden cosmetics, skill tree unlocks, protocols, and companion upgrades"),
-        (name = "Gear", description = "Cyber-Gear inventory, equip/auto-equip, +1..+15 enhancement milestones, forging, and bulk dismantle")
+        (name = "Gear", description = "Cyber-Gear inventory, equip/auto-equip, +1..+15 enhancement milestones, forging, and bulk dismantle"),
+        (name = "Campaign", description = "Project Void sector map, stage progress merge, and 3-star Auto-Sweep")
     )
 )]
 pub struct ApiDoc;
