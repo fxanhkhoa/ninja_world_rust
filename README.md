@@ -50,6 +50,7 @@ ninja_world_rust/
             └── routes/
                 ├── mod.rs
                 ├── auth.rs                # /v1/auth/guest, /oauth, /link, /refresh, /logout + seeding
+                ├── hero.rs                # /v1/heroes, /raiden/cosmetics, /skill-tree/unlock, /protocols, /{operative_id}/upgrade
                 ├── patcher.rs             # /v1/patch/manifest (UE 5.8 pak metadata + regions)
                 ├── profile.rs             # /v1/profile, /v1/settings, /v1/promo/redeem, /v1/account
                 └── squad.rs               # /v1/squad/presets, /v1/squad/presets/{preset_id}
