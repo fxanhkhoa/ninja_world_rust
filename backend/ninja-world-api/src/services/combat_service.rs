@@ -130,6 +130,7 @@ pub fn build_enemy_wave(stage: &StageCatalogEntry) -> Vec<CompiledOperativePaylo
             },
             equipped_triggers: vec![],
             active_set_bonuses: vec![],
+            custom_skill_loadout: None,
         });
     }
 
@@ -324,6 +325,7 @@ mod tests {
             available_verbs: vec![CombatVerb::Strike, CombatVerb::Displace],
             equipped_triggers: vec!["proto_ignite_displace".to_string()],
             active_set_bonuses: vec![],
+            custom_skill_loadout: None,
         }];
         let input_contract = CombatInputContract {
             contract_version: COMBAT_CONTRACT_VERSION.to_string(),

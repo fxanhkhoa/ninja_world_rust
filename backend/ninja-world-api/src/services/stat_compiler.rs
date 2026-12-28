@@ -459,6 +459,7 @@ pub fn compile_raiden(
         available_verbs,
         equipped_triggers: hero.equipped_trigger_protocols.clone(),
         active_set_bonuses,
+        custom_skill_loadout: Some(hero.custom_skill_loadout.clone()),
     };
 
     let operative_power = compute_operative_power(&payload);
@@ -560,6 +561,7 @@ pub fn compile_operative(
         available_verbs,
         equipped_triggers,
         active_set_bonuses,
+        custom_skill_loadout: None,
     };
 
     let operative_power = compute_operative_power(&payload);
@@ -859,6 +861,7 @@ mod tests {
             unlocked_skill_nodes: vec![],
             equipped_trigger_protocols: vec!["proto_ignite_displace".to_string()],
             starter_combo_sequence: vec![CombatVerb::Strike, CombatVerb::Displace],
+            custom_skill_loadout: Default::default(),
             gear_ids: Default::default(),
             base_stats: StatBlock {
                 max_hp: 400,

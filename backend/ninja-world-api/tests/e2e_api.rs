@@ -62,6 +62,13 @@ fn test_config(mongo_uri: String, db_name: String) -> AppConfig {
         jwt_refresh_ttl_secs: 2_592_000,
         bind_addr: "127.0.0.1:0".to_string(),
         cors_allowed_origins: vec![],
+        admin_emails: vec![],
+        admin_user_ids: vec![],
+        firebase_api_key: None,
+        firebase_auth_domain: None,
+        firebase_project_id: None,
+        firebase_app_id: None,
+        google_client_id: None,
     }
 }
 
@@ -130,6 +137,7 @@ fn sample_account(user_id: &str, auth_links: Vec<AuthLink>) -> PlayerAccount {
         trigger_chips: 4,
         settings_json: PlayerSettings::default(),
         b_completed_ftue: false,
+        role: ninja_world_api::models::UserRole::Player,
         status: AccountStatus::Active,
         refresh_token_version: 1,
         created_at: now,
@@ -499,6 +507,7 @@ async fn e2e_all_8_collections_typed_persistence_round_trip() {
             unlocked_skill_nodes: vec!["node_shadow_step".to_string()],
             equipped_trigger_protocols: vec!["proto_ignite_displace".to_string()],
             starter_combo_sequence: vec![CombatVerb::Strike, CombatVerb::Displace],
+            custom_skill_loadout: Default::default(),
             gear_ids: Default::default(),
             base_stats: sample_stats(),
             created_at: now,
@@ -2006,6 +2015,259 @@ async fn e2e_campaign_stages_merge_and_three_star_auto_sweep() {
             .await
             .expect("unknown stage sweep");
         assert_eq!(unknown_stage.status(), reqwest::StatusCode::NOT_FOUND);
+
+        server_handle.abort();
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires running MongoDB instance (MONGO_URI / E2E_MONGO_URI)"]
+async fn e2e_admin_rbac_grant_vera_and_role_management() {
+    with_isolated_db(|mut config, db| async move {
+        config.admin_emails = vec!["boss@ninjaworld.gg".to_string()];
+        ensure_indexes(&db).await.expect("ensure_indexes");
+        let state = AppState {
+            db,
+            config: Arc::new(config),
+        };
+        let (base_url, server_handle) = spawn_test_server(state.clone()).await;
+        let http = reqwest::Client::new();
+
+        // 1. Regular player signs in via OAuth -> role is player
+        let player_auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/oauth"))
+            .json(&serde_json::json!({
+                "provider": "google_play",
+                "provider_token": "dev:player_one:player@ninjaworld.gg",
+                "operative_name": "PLAYER_ONE"
+            }))
+            .send()
+            .await
+            .expect("player oauth")
+            .json()
+            .await
+            .unwrap();
+        let player_uid = player_auth.player_account.user_id.clone();
+        assert_eq!(
+            player_auth.player_account.role,
+            ninja_world_api::models::UserRole::Player
+        );
+
+        // 2. Non-admin receives 403 FORBIDDEN on all /v1/admin/* endpoints
+        for (method, path, body) in [
+            ("GET", format!("/v1/admin/players"), None),
+            (
+                "POST",
+                format!("/v1/admin/players/{player_uid}/heroes"),
+                Some(serde_json::json!({ "operative_id": "vera" })),
+            ),
+            (
+                "PUT",
+                format!("/v1/admin/players/{player_uid}/role"),
+                Some(serde_json::json!({ "role": "admin" })),
+            ),
+        ] {
+            let mut req = match method {
+                "GET" => http.get(format!("{base_url}{path}")),
+                "POST" => http.post(format!("{base_url}{path}")),
+                _ => http.put(format!("{base_url}{path}")),
+            }
+            .bearer_auth(&player_auth.access_token);
+            if let Some(b) = body {
+                req = req.json(&b);
+            }
+            let res = req.send().await.expect("forbidden admin request");
+            assert_eq!(res.status(), reqwest::StatusCode::FORBIDDEN);
+        }
+
+        // 3. Player cannot save squad with unowned vera yet (400)
+        let squad_before = http
+            .put(format!("{base_url}/v1/squad/presets/preset_01"))
+            .bearer_auth(&player_auth.access_token)
+            .json(&serde_json::json!({
+                "preset_name": "Campaign Alpha",
+                "is_active": true,
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "jinx", "vera"],
+                "formation_positions": [
+                    { "x": 1, "y": 1, "turn_priority": 1 },
+                    { "x": 2, "y": 1, "turn_priority": 2 },
+                    { "x": 0, "y": 2, "turn_priority": 3 },
+                    { "x": 2, "y": 2, "turn_priority": 4 }
+                ]
+            }))
+            .send()
+            .await
+            .expect("squad before vera");
+        assert_eq!(squad_before.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // 4. Bootstrap admin signs in -> auto-promoted to ADMIN
+        let admin_auth: AuthResponse = http
+            .post(format!("{base_url}/v1/auth/oauth"))
+            .json(&serde_json::json!({
+                "provider": "google_play",
+                "provider_token": "dev:boss_uid:Boss@NinjaWorld.gg",
+                "operative_name": "BOSS_ADMIN"
+            }))
+            .send()
+            .await
+            .expect("admin oauth")
+            .json()
+            .await
+            .unwrap();
+        let admin_uid = admin_auth.player_account.user_id.clone();
+        assert_eq!(
+            admin_auth.player_account.role,
+            ninja_world_api::models::UserRole::Admin
+        );
+
+        // 5. Admin grants vera to player_one -> 200 OK; duplicate -> 409 CONFLICT
+        let grant_res = http
+            .post(format!("{base_url}/v1/admin/players/{player_uid}/heroes"))
+            .bearer_auth(&admin_auth.access_token)
+            .json(&serde_json::json!({ "operative_id": "vera", "level": 10 }))
+            .send()
+            .await
+            .expect("grant vera");
+        assert_eq!(grant_res.status(), reqwest::StatusCode::OK);
+        let granted: ninja_world_api::routes::admin::GrantHeroResponse =
+            grant_res.json().await.unwrap();
+        assert_eq!(granted.operative.operative_id, "vera");
+        assert_eq!(granted.operative.level, 10);
+        assert!(granted.owned_operative_ids.contains(&"vera".to_string()));
+
+        // 5b. Admin grants kaelen to player_one -> 200 OK
+        let grant_kaelen = http
+            .post(format!("{base_url}/v1/admin/players/{player_uid}/heroes"))
+            .bearer_auth(&admin_auth.access_token)
+            .json(&serde_json::json!({ "operative_id": "kaelen", "level": 12 }))
+            .send()
+            .await
+            .expect("grant kaelen");
+        assert_eq!(grant_kaelen.status(), reqwest::StatusCode::OK);
+        let granted_k: ninja_world_api::routes::admin::GrantHeroResponse =
+            grant_kaelen.json().await.unwrap();
+        assert_eq!(granted_k.operative.operative_id, "kaelen");
+        assert_eq!(granted_k.operative.level, 12);
+        assert!(granted_k.owned_operative_ids.contains(&"kaelen".to_string()));
+
+        // 5c. Player saves custom Raiden skill loadout -> 200 OK
+        let loadout_res = http
+            .put(format!("{base_url}/v1/heroes/raiden/loadout"))
+            .bearer_auth(&player_auth.access_token)
+            .json(&serde_json::json!({
+                "display_name": "KAGE-01 // CUSTOM",
+                "custom_skill_loadout": {
+                    "normal_starter_id": "kage_normal_shadow_sweep",
+                    "skill_01_id": "kage_s01_rail_kick",
+                    "skill_02_id": "kage_s02_phantom_crush",
+                    "skill_03_support_id": "kage_s03_nano_restore",
+                    "ultimate_id": "kage_ult_eclipse_sever"
+                }
+            }))
+            .send()
+            .await
+            .expect("update raiden loadout");
+        assert_eq!(loadout_res.status(), reqwest::StatusCode::OK);
+        let loadout_body: ninja_world_api::routes::hero::UpdateRaidenLoadoutResponse =
+            loadout_res.json().await.unwrap();
+        assert_eq!(loadout_body.raiden.display_name, "KAGE-01 // CUSTOM");
+        assert_eq!(
+            loadout_body
+                .compiled
+                .payload
+                .custom_skill_loadout
+                .unwrap()
+                .normal_starter_id,
+            "kage_normal_shadow_sweep"
+        );
+
+        let dup_grant = http
+            .post(format!("{base_url}/v1/admin/players/{player_uid}/heroes"))
+            .bearer_auth(&admin_auth.access_token)
+            .json(&serde_json::json!({ "operative_id": "vera" }))
+            .send()
+            .await
+            .expect("duplicate grant vera");
+        assert_eq!(dup_grant.status(), reqwest::StatusCode::CONFLICT);
+
+        // 6. Player can now save squad preset with vera -> 200 OK!
+        let squad_after = http
+            .put(format!("{base_url}/v1/squad/presets/preset_01"))
+            .bearer_auth(&player_auth.access_token)
+            .json(&serde_json::json!({
+                "preset_name": "Campaign Alpha",
+                "is_active": true,
+                "slot_a_raiden_id": "raiden",
+                "slots_bcd": ["reiko", "jinx", "vera"],
+                "formation_positions": [
+                    { "x": 1, "y": 1, "turn_priority": 1 },
+                    { "x": 2, "y": 1, "turn_priority": 2 },
+                    { "x": 0, "y": 2, "turn_priority": 3 },
+                    { "x": 2, "y": 2, "turn_priority": 4 }
+                ]
+            }))
+            .send()
+            .await
+            .expect("squad after vera");
+        assert_eq!(squad_after.status(), reqwest::StatusCode::OK);
+
+        // 7. Admin cannot demote self (400)
+        let self_demote = http
+            .put(format!("{base_url}/v1/admin/players/{admin_uid}/role"))
+            .bearer_auth(&admin_auth.access_token)
+            .json(&serde_json::json!({ "role": "player" }))
+            .send()
+            .await
+            .expect("self demote");
+        assert_eq!(self_demote.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        // 8. Admin promotes player_one to ADMIN -> player_one can now grant vera to admin
+        let promote_res = http
+            .put(format!("{base_url}/v1/admin/players/{player_uid}/role"))
+            .bearer_auth(&admin_auth.access_token)
+            .json(&serde_json::json!({ "role": "admin" }))
+            .send()
+            .await
+            .expect("promote player_one");
+        assert_eq!(promote_res.status(), reqwest::StatusCode::OK);
+
+        let grant_vera_to_admin = http
+            .post(format!("{base_url}/v1/admin/players/{admin_uid}/heroes"))
+            .bearer_auth(&player_auth.access_token)
+            .json(&serde_json::json!({ "operative_id": "vera" }))
+            .send()
+            .await
+            .expect("promoted admin grants vera");
+        assert_eq!(grant_vera_to_admin.status(), reqwest::StatusCode::OK);
+
+        // 9. Admin demotes player_one back to PLAYER -> player_one gets 403 again
+        let demote_res = http
+            .put(format!("{base_url}/v1/admin/players/{player_uid}/role"))
+            .bearer_auth(&admin_auth.access_token)
+            .json(&serde_json::json!({ "role": "player" }))
+            .send()
+            .await
+            .expect("demote player_one");
+        assert_eq!(demote_res.status(), reqwest::StatusCode::OK);
+
+        let denied_again = http
+            .get(format!("{base_url}/v1/admin/players"))
+            .bearer_auth(&player_auth.access_token)
+            .send()
+            .await
+            .expect("demoted player denied");
+        assert_eq!(denied_again.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // 10. Revoking vera while equipped in squad_presets returns 409 CONFLICT
+        let revoke_equipped = http
+            .delete(format!("{base_url}/v1/admin/players/{player_uid}/heroes/vera"))
+            .bearer_auth(&admin_auth.access_token)
+            .send()
+            .await
+            .expect("revoke equipped vera");
+        assert_eq!(revoke_equipped.status(), reqwest::StatusCode::CONFLICT);
 
         server_handle.abort();
     })

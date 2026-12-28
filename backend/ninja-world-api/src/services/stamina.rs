@@ -102,6 +102,7 @@ mod tests {
             trigger_chips: 2,
             settings_json: PlayerSettings::default(),
             b_completed_ftue: true,
+            role: crate::models::UserRole::Player,
             status: AccountStatus::Active,
             refresh_token_version: 1,
             created_at: last_ts,

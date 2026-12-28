@@ -7,14 +7,19 @@ use crate::middleware::TokenPair;
 use crate::models::{
     AccountStatus, AuthLink, AuthProvider, BattlePrefs, CampaignProgress, CombatInputContract,
     CombatOutputContract, CombatVerb, CompiledOperativePayload, CustomHeroProfile,
-    CyberGearInstance, FormationPosition, GearForgeRecipe, GearRarity, GearSlot, GearSubStat,
+    CustomSkillLoadout, CustomSkillSlot, CyberGearInstance, FormationPosition, GearForgeRecipe, GearRarity, GearSlot, GearSubStat,
     LootReward, OperativeArchetype, OperativeCombatAnalytics, OperativeInstance, OutcomeEvaluation,
     OutcomeStatus, PerformanceTelemetry, PlayerAccount, PlayerSettings, PromoRedemption,
-    SquadPreset, StageDefinition, StageMasteryCriteria, StatBlock, StatType,
+    SquadPreset, StageDefinition, StageMasteryCriteria, StatBlock, StatType, UserRole,
+};
+use crate::routes::admin::{
+    AdminMeResponse, AdminPlayerSummary, AdminPlayersListResponse, GrantHeroRequest,
+    GrantHeroResponse, HeroCatalogResponse, RevokeHeroResponse, UpdatePlayerRoleRequest,
+    UpdatePlayerRoleResponse,
 };
 use crate::routes::auth::{
-    AuthResponse, GuestAuthRequest, LinkProviderRequest, LinkProviderResponse, LogoutResponse,
-    OAuthLoginRequest, RefreshTokenRequest,
+    AuthResponse, GoogleLoginRequest, GuestAuthRequest, LinkProviderRequest, LinkProviderResponse,
+    LogoutResponse, OAuthLoginRequest, RefreshTokenRequest, WebAuthConfigResponse,
 };
 use crate::routes::campaign::{
     CampaignSectorView, CampaignStageView, CampaignStagesResponse, CampaignSweepRequest,
@@ -29,9 +34,10 @@ use crate::routes::gear::{
     UpdateGearFlagsRequest, UpdateGearFlagsResponse,
 };
 use crate::routes::hero::{
-    CompanionUpgradeAction, CompanionWithCompiled, HeroesRosterResponse, SkillNodeCatalogEntry,
-    UnlockSkillNodeRequest, UnlockSkillNodeResponse, UpdateRaidenCosmeticsRequest,
-    UpdateRaidenCosmeticsResponse, UpdateRaidenProtocolsRequest, UpdateRaidenProtocolsResponse,
+    CompanionUpgradeAction, CompanionWithCompiled, HeroesRosterResponse, SkillModuleCatalogEntry,
+    SkillNodeCatalogEntry, UnlockSkillNodeRequest, UnlockSkillNodeResponse,
+    UpdateRaidenCosmeticsRequest, UpdateRaidenCosmeticsResponse, UpdateRaidenLoadoutRequest,
+    UpdateRaidenLoadoutResponse, UpdateRaidenProtocolsRequest, UpdateRaidenProtocolsResponse,
     UpgradeOperativeRequest, UpgradeOperativeResponse,
 };
 use crate::routes::patcher::{PakPatchChunk, PatchManifestResponse, ServerRegion};
@@ -45,7 +51,7 @@ use crate::routes::squad::{
 };
 use crate::services::{
     ActiveSetBonus, ChainLinkStatus, ChainSynergyReport, CompiledOperativeDetail, DismantleSkip,
-    EnhancementOutcome,
+    EnhancementOutcome, HeroCatalogEntry,
 };
 
 /// Compile-time OpenAPI 3.1 specification for the Ninja World API.
@@ -57,11 +63,19 @@ use crate::services::{
     ),
     paths(
         crate::app::health_check,
+        crate::routes::auth::web_auth_config,
         crate::routes::auth::guest_auth,
+        crate::routes::auth::google_login,
         crate::routes::auth::oauth_login,
         crate::routes::auth::link_provider,
         crate::routes::auth::refresh_token,
         crate::routes::auth::logout,
+        crate::routes::admin::admin_me,
+        crate::routes::admin::get_hero_catalog,
+        crate::routes::admin::list_players,
+        crate::routes::admin::grant_hero_to_player,
+        crate::routes::admin::revoke_hero_from_player,
+        crate::routes::admin::update_player_role,
         crate::routes::profile::get_profile,
         crate::routes::profile::update_settings,
         crate::routes::profile::redeem_promo,
@@ -73,6 +87,7 @@ use crate::services::{
         crate::routes::hero::update_raiden_cosmetics,
         crate::routes::hero::unlock_raiden_skill_node,
         crate::routes::hero::update_raiden_protocols,
+        crate::routes::hero::update_raiden_loadout,
         crate::routes::hero::upgrade_operative,
         crate::routes::gear::list_gear,
         crate::routes::gear::equip_gear,
@@ -91,6 +106,8 @@ use crate::services::{
         ErrorEnvelope,
         ErrorBody,
         TokenPair,
+        WebAuthConfigResponse,
+        GoogleLoginRequest,
         GuestAuthRequest,
         OAuthLoginRequest,
         LinkProviderRequest,
@@ -98,6 +115,16 @@ use crate::services::{
         AuthResponse,
         LinkProviderResponse,
         LogoutResponse,
+        AdminMeResponse,
+        HeroCatalogResponse,
+        HeroCatalogEntry,
+        AdminPlayerSummary,
+        AdminPlayersListResponse,
+        GrantHeroRequest,
+        GrantHeroResponse,
+        RevokeHeroResponse,
+        UpdatePlayerRoleRequest,
+        UpdatePlayerRoleResponse,
         ProfileResponse,
         UpdateSettingsRequest,
         UpdateSettingsResponse,
@@ -117,10 +144,13 @@ use crate::services::{
         HeroesRosterResponse,
         CompanionWithCompiled,
         SkillNodeCatalogEntry,
+        SkillModuleCatalogEntry,
         UpdateRaidenCosmeticsRequest,
         UpdateRaidenCosmeticsResponse,
         UnlockSkillNodeRequest,
         UnlockSkillNodeResponse,
+        UpdateRaidenLoadoutRequest,
+        UpdateRaidenLoadoutResponse,
         UpdateRaidenProtocolsRequest,
         UpdateRaidenProtocolsResponse,
         CompanionUpgradeAction,
@@ -162,12 +192,15 @@ use crate::services::{
         PerformanceTelemetry,
         OperativeCombatAnalytics,
         PlayerAccount,
+        UserRole,
         AuthLink,
         AuthProvider,
         AccountStatus,
         PlayerSettings,
         BattlePrefs,
         CustomHeroProfile,
+        CustomSkillLoadout,
+        CustomSkillSlot,
         OperativeInstance,
         OperativeArchetype,
         StatBlock,
@@ -192,7 +225,8 @@ use crate::services::{
         (name = "Heroes", description = "KAGE-01 Raiden cosmetics, skill tree unlocks, protocols, and companion upgrades"),
         (name = "Gear", description = "Cyber-Gear inventory, equip/auto-equip, +1..+15 enhancement milestones, forging, and bulk dismantle"),
         (name = "Campaign", description = "Project Void sector map, stage progress merge, and 3-star Auto-Sweep"),
-        (name = "Combat", description = "Authoritative combat session issuance (INPUT_CONTRACT.JSON) and output validation (OUTPUT_CONTRACT.JSON)")
+        (name = "Combat", description = "Authoritative combat session issuance (INPUT_CONTRACT.JSON) and output validation (OUTPUT_CONTRACT.JSON)"),
+        (name = "Admin", description = "ADMIN-only role management, player search, and hero granting endpoints")
     )
 )]
 pub struct ApiDoc;

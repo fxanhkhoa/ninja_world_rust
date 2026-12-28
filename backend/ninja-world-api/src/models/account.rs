@@ -13,6 +13,15 @@ pub enum AuthProvider {
     Epic,
 }
 
+/// Authorization role assigned to a player account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum UserRole {
+    #[default]
+    Player,
+    Admin,
+}
+
 /// Moderation and lifecycle status of a player account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -116,6 +125,8 @@ pub struct PlayerAccount {
     #[serde(default)]
     pub settings_json: PlayerSettings,
     pub b_completed_ftue: bool,
+    #[serde(default)]
+    pub role: UserRole,
     pub status: AccountStatus,
     pub refresh_token_version: u32,
     pub created_at: DateTime<Utc>,
@@ -162,6 +173,7 @@ mod tests {
             trigger_chips: 8,
             settings_json: PlayerSettings::default(),
             b_completed_ftue: false,
+            role: UserRole::Player,
             status: AccountStatus::Active,
             refresh_token_version: 1,
             created_at: now,
@@ -185,6 +197,13 @@ mod tests {
         assert!(decoded.auth_links.is_empty());
         assert_eq!(decoded.user_id, "usr_guest_001");
         assert!(!decoded.b_completed_ftue);
+        assert_eq!(decoded.role, UserRole::Player);
+
+        // Missing role field in legacy MongoDB documents defaults to UserRole::Player
+        let mut legacy_json = serde_json::to_value(&guest).unwrap();
+        legacy_json.as_object_mut().unwrap().remove("role");
+        let legacy_decoded: PlayerAccount = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(legacy_decoded.role, UserRole::Player);
     }
 
     #[test]
@@ -221,6 +240,7 @@ mod tests {
             trigger_chips: 16,
             settings_json: settings,
             b_completed_ftue: true,
+            role: UserRole::Admin,
             status: AccountStatus::Active,
             refresh_token_version: 3,
             created_at: now,
@@ -235,6 +255,8 @@ mod tests {
         assert_eq!(decoded_json.settings_json.battle_prefs.speed, 3);
         assert!(decoded_json.settings_json.battle_prefs.auto_chain);
         assert!(decoded_json.b_completed_ftue);
+        assert_eq!(decoded_json.role, UserRole::Admin);
+        assert_eq!(serde_json::to_value(&account).unwrap()["role"], "admin");
 
         let bson_doc = mongodb::bson::to_document(&account).unwrap();
         let decoded_bson: PlayerAccount = mongodb::bson::from_document(bson_doc).unwrap();
