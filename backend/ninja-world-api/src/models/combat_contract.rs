@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::account::BattlePrefs;
-use super::hero::OperativeArchetype;
+use super::hero::{CustomSkillLoadout, OperativeArchetype};
 use super::squad::FormationPosition;
 
 /// Seven canonical tactical combat verbs shared with UE 5.8 (`INPUT_CONTRACT.JSON` / `OUTPUT_CONTRACT.JSON`).
@@ -66,6 +66,8 @@ pub struct CompiledOperativePayload {
     pub equipped_triggers: Vec<String>,
     #[serde(default)]
     pub active_set_bonuses: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_skill_loadout: Option<CustomSkillLoadout>,
 }
 
 /// Server-issued deterministic encounter contract sent to the UE 5.8 client (GDD Slide 10: `INPUT_CONTRACT.JSON`).
@@ -245,6 +247,7 @@ mod tests {
                 ],
                 equipped_triggers: vec!["proto_ignite_displace".to_string()],
                 active_set_bonuses: vec!["ghost_protocol_2pc".to_string()],
+                custom_skill_loadout: None,
             }],
             enemy_efgh: vec![CompiledOperativePayload {
                 slot_label: "E".to_string(),
@@ -270,6 +273,7 @@ mod tests {
                 available_verbs: vec![CombatVerb::Strike, CombatVerb::Execute],
                 equipped_triggers: vec![],
                 active_set_bonuses: vec![],
+                custom_skill_loadout: None,
             }],
             battle_prefs: BattlePrefs {
                 speed: 2,

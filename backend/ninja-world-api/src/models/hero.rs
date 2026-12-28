@@ -33,6 +33,64 @@ pub struct StatBlock {
     pub starting_energy: i32,
 }
 
+/// Customizable skill slots on KAGE-01 Raiden matching UE5 `ECombatMoveCategory`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomSkillSlot {
+    NormalStarter,
+    Skill01Capture,
+    Skill02Capture,
+    Skill03Support,
+    UltimateFinisher,
+}
+
+pub fn default_normal_starter_id() -> String {
+    "kage_normal_plasma_slash".to_string()
+}
+
+pub fn default_skill_01_id() -> String {
+    "kage_s01_arc_launcher".to_string()
+}
+
+pub fn default_skill_02_id() -> String {
+    "kage_s02_vortex_spike".to_string()
+}
+
+pub fn default_skill_03_support_id() -> String {
+    "kage_s03_tactical_overclock".to_string()
+}
+
+pub fn default_ultimate_id() -> String {
+    "kage_ult_protocol_zero".to_string()
+}
+
+/// Player-built 5-slot skill loadout for the customizable Starter Hero (`raiden`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CustomSkillLoadout {
+    #[serde(default = "default_normal_starter_id")]
+    pub normal_starter_id: String,
+    #[serde(default = "default_skill_01_id")]
+    pub skill_01_id: String,
+    #[serde(default = "default_skill_02_id")]
+    pub skill_02_id: String,
+    #[serde(default = "default_skill_03_support_id")]
+    pub skill_03_support_id: String,
+    #[serde(default = "default_ultimate_id")]
+    pub ultimate_id: String,
+}
+
+impl Default for CustomSkillLoadout {
+    fn default() -> Self {
+        Self {
+            normal_starter_id: default_normal_starter_id(),
+            skill_01_id: default_skill_01_id(),
+            skill_02_id: default_skill_02_id(),
+            skill_03_support_id: default_skill_03_support_id(),
+            ultimate_id: default_ultimate_id(),
+        }
+    }
+}
+
 /// Player's customizable protagonist (KAGE-01 Raiden) stored in `custom_hero_profiles`.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CustomHeroProfile {
@@ -50,6 +108,8 @@ pub struct CustomHeroProfile {
     pub equipped_trigger_protocols: Vec<String>,
     #[serde(default)]
     pub starter_combo_sequence: Vec<CombatVerb>,
+    #[serde(default)]
+    pub custom_skill_loadout: CustomSkillLoadout,
     /// 6 Cyber-Gear slots indexed by [`GearSlot::as_index`].
     #[schema(value_type = Vec<Option<String>>, min_items = 6, max_items = 6)]
     pub gear_ids: [Option<String>; 6],
@@ -146,6 +206,7 @@ mod tests {
             unlocked_skill_nodes: vec!["node_shadow_step".to_string()],
             equipped_trigger_protocols: vec!["proto_ignite_displace".to_string()],
             starter_combo_sequence: vec![CombatVerb::Strike, CombatVerb::Displace],
+            custom_skill_loadout: CustomSkillLoadout::default(),
             gear_ids: Default::default(),
             base_stats: sample_stats(),
             created_at: now,
@@ -169,6 +230,22 @@ mod tests {
         let hero_doc = mongodb::bson::to_document(&raiden).unwrap();
         let decoded_hero_bson: CustomHeroProfile = mongodb::bson::from_document(hero_doc).unwrap();
         assert_eq!(decoded_hero_bson.display_name, "KAGE-01 // RAIDEN");
+        assert_eq!(
+            decoded_hero_bson.custom_skill_loadout,
+            CustomSkillLoadout::default()
+        );
+
+        // Verify backward compatibility when legacy doc omits `custom_skill_loadout`
+        let mut legacy_json: serde_json::Value = serde_json::from_str(&hero_json).unwrap();
+        legacy_json
+            .as_object_mut()
+            .unwrap()
+            .remove("custom_skill_loadout");
+        let legacy_decoded: CustomHeroProfile = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(
+            legacy_decoded.custom_skill_loadout,
+            CustomSkillLoadout::default()
+        );
 
         let mut skill_levels = BTreeMap::new();
         skill_levels.insert("shuriken_burst".to_string(), 4);

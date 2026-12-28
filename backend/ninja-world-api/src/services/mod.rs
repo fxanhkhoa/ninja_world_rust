@@ -1,5 +1,6 @@
 pub mod combat_service;
 pub mod gear_service;
+pub mod hero_catalog;
 pub mod stamina;
 pub mod stat_compiler;
 
@@ -15,6 +16,10 @@ pub use gear_service::{
     is_enhance_milestone, rarity_multiplier, rarity_rank, score_gear_item,
     select_best_auto_equip_loadout, DismantlePlan, DismantleSkip, EnhancementOutcome,
     ENHANCE_MILESTONES, MAX_DISMANTLE_BATCH, MAX_ENHANCE_LEVEL, MAX_SUB_STATS, MIN_ENHANCE_LEVEL,
+};
+pub use hero_catalog::{
+    build_operative_instance, find_hero_template, find_skill_module, list_hero_catalog,
+    list_skill_modules, HeroCatalogEntry, SkillModuleDef, RAIDEN_SKILL_MODULES,
 };
 pub use stamina::{
     deduct_stamina, recalculate_stamina, seconds_until_next_stamina, STAMINA_REGEN_INTERVAL_SECS,

@@ -10,6 +10,8 @@ use utoipa::ToSchema;
 use crate::config::AppConfig;
 use crate::db::AppState;
 use crate::error::{AppError, AppResult};
+use crate::models::{AccountStatus, PlayerAccount, UserRole};
+use mongodb::bson::doc;
 
 /// Discriminator embedded in JWT claims so refresh tokens cannot be used as access tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -71,6 +73,51 @@ where
         let claims = verify_access_token(token, &app_state.config)?;
         Ok(Self {
             user_id: claims.sub,
+        })
+    }
+}
+
+/// Axum request-parts extractor authenticating a Bearer JWT and requiring `UserRole::Admin`.
+#[derive(Debug, Clone)]
+pub struct AdminUser {
+    pub user_id: String,
+    pub account: PlayerAccount,
+}
+
+impl<S> FromRequestParts<S> for AdminUser
+where
+    AppState: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let auth = AuthUser::from_request_parts(parts, state).await?;
+        let app_state = AppState::from_ref(state);
+
+        let account = app_state
+            .player_accounts()
+            .find_one(doc! { "user_id": &auth.user_id })
+            .await?
+            .ok_or_else(|| AppError::Unauthorized("Account not found".to_string()))?;
+
+        if account.status != AccountStatus::Active {
+            return Err(AppError::Forbidden("Account is not active".to_string()));
+        }
+
+        let is_bootstrap = account
+            .auth_links
+            .iter()
+            .any(|link| app_state.config.is_bootstrap_admin(&account.user_id, link.email.as_deref()))
+            || app_state.config.is_bootstrap_admin(&account.user_id, None);
+
+        if account.role != UserRole::Admin && !is_bootstrap {
+            return Err(AppError::Forbidden("Admin role required".to_string()));
+        }
+
+        Ok(Self {
+            user_id: auth.user_id,
+            account,
         })
     }
 }
@@ -220,6 +267,13 @@ mod tests {
             jwt_refresh_ttl_secs: 2_592_000,
             bind_addr: "127.0.0.1:8081".to_string(),
             cors_allowed_origins: vec![],
+            admin_emails: vec![],
+            admin_user_ids: vec![],
+            firebase_api_key: None,
+            firebase_auth_domain: None,
+            firebase_project_id: None,
+            firebase_app_id: None,
+            google_client_id: None,
         }
     }
 
@@ -377,6 +431,32 @@ mod tests {
                 serde_json::from_slice(&to_bytes(res.into_body(), usize::MAX).await.unwrap())
                     .unwrap();
             assert_eq!(err_json["error"]["code"], "UNAUTHORIZED");
+        }
+    }
+
+    #[tokio::test]
+    async fn admin_user_extractor_rejects_missing_or_invalid_bearer_with_401() {
+        let cfg = test_config();
+        let state = test_app_state(cfg).await;
+
+        let router = Router::new()
+            .route(
+                "/admin-only",
+                get(|admin: AdminUser| async move { Json(serde_json::json!({ "user_id": admin.user_id })) }),
+            )
+            .with_state(state);
+
+        for auth_header in [None, Some("Bearer malformed.jwt.value")] {
+            let mut builder = Request::builder().uri("/admin-only");
+            if let Some(val) = auth_header {
+                builder = builder.header(AUTHORIZATION, val);
+            }
+            let res = router
+                .clone()
+                .oneshot(builder.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
         }
     }
 }

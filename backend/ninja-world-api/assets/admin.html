@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ninja World // Admin Console</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico">
+  <style>
+    :root {
+      --bg: #0e0e11;
+      --bg-surface: #16161a;
+      --card: #1b1b1e;
+      --card-elev: #232328;
+      --border: #35343a;
+      --text: #e4e1e6;
+      --muted: #9a98a0;
+      --crimson: #ff535b;
+      --crimson-dark: #2a171a;
+      --emerald: #4ade80;
+      --emerald-dark: #14251b;
+      --bronze: #d49b54;
+      --bronze-dark: #261e16;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(255, 83, 91, 0.08), transparent 36%),
+        radial-gradient(circle at 88% 100%, rgba(212, 155, 84, 0.07), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.4;
+    }
+    .hidden { display: none !important; }
+    .container { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 14px 20px; background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 8px; margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 32px; height: 32px; }
+    .brand h1 { margin: 0; font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .brand .sub { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-family: var(--mono); font-size: 0.7rem; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid var(--border);
+      background: var(--card-elev); color: var(--muted);
+    }
+    .pill.admin { color: var(--crimson); border-color: var(--crimson); background: var(--crimson-dark); }
+    .pill.player { color: var(--muted); }
+    .pill.owned { color: var(--emerald); border-color: rgba(74, 222, 128, 0.55); background: var(--emerald-dark); }
+    .pill.rarity { color: var(--bronze); border-color: rgba(212, 155, 84, 0.5); background: var(--bronze-dark); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 9px 14px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--card-elev); color: var(--text); font-family: var(--mono);
+      font-size: 0.76rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      cursor: pointer; transition: 120ms ease; text-decoration: none;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--bronze); color: #fff; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--crimson); border-color: var(--crimson); color: #16090a;
+    }
+    .btn-primary:hover:not(:disabled) { background: #ff6e75; border-color: #ff6e75; color: #16090a; }
+    .btn-ghost { background: transparent; }
+    .btn-danger { border-color: rgba(255, 83, 91, 0.5); color: var(--crimson); background: transparent; }
+    .btn-danger:hover:not(:disabled) { background: var(--crimson-dark); border-color: var(--crimson); }
+    .btn-sm { padding: 6px 10px; font-size: 0.68rem; }
+    .center-shell {
+      min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    }
+    .auth-card {
+      width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 28px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+    .auth-card h2 { margin: 12px 0 6px; font-size: 1.25rem; letter-spacing: 0.04em; }
+    .auth-card p { margin: 0 0 18px; color: var(--muted); font-size: 0.88rem; }
+    .notice {
+      padding: 10px 12px; border-radius: 6px; font-family: var(--mono); font-size: 0.74rem;
+      border: 1px solid var(--border); background: var(--bg-surface); color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .notice.error { border-color: var(--crimson); background: var(--crimson-dark); color: #ffb3b7; }
+    .divider { height: 1px; background: var(--border); margin: 18px 0; }
+    input, select {
+      width: 100%; padding: 9px 11px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 0.8rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--crimson); }
+    label.field-lbl {
+      display: block; font-family: var(--mono); font-size: 0.68rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px;
+    }
+    .form-row { margin-bottom: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 420px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; background: var(--bg-surface); border-bottom: 1px solid var(--border);
+    }
+    .panel-header h3 {
+      margin: 0; font-family: var(--mono); font-size: 0.82rem; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--text);
+    }
+    .panel-body { padding: 14px 16px; }
+    .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .player-list { display: flex; flex-direction: column; gap: 10px; max-height: 68vh; overflow-y: auto; }
+    .player-card {
+      border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface);
+      padding: 12px; cursor: pointer; transition: 120ms ease;
+    }
+    .player-card:hover { border-color: var(--bronze); }
+    .player-card.active { border-color: var(--crimson); background: #20171a; }
+    .player-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .player-name { font-weight: 700; font-size: 0.92rem; }
+    .player-meta { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); word-break: break-all; margin-top: 2px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .chip {
+      font-family: var(--mono); font-size: 0.65rem; padding: 2px 7px; border-radius: 4px;
+      border: 1px solid var(--border); background: var(--card-elev); color: var(--text);
+      text-transform: uppercase;
+    }
+    .player-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; }
+    .grant-controls {
+      display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 14px;
+      padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface);
+    }
+    .grant-controls .mini-field { width: 100px; }
+    .hero-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;
+    }
+    .hero-card {
+      border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface);
+      padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .hero-card.owned { border-color: rgba(74, 222, 128, 0.45); }
+    .hero-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .hero-title { font-weight: 800; font-size: 1rem; letter-spacing: 0.04em; }
+    .hero-sub { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); text-transform: uppercase; }
+    .stat-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      padding: 8px; border-radius: 4px; background: var(--bg); border: 1px solid #26262b;
+      text-align: center; font-family: var(--mono);
+    }
+    .stat-grid span { display: block; font-size: 0.6rem; color: var(--muted); }
+    .stat-grid strong { font-size: 0.78rem; color: var(--text); }
+    .hero-desc { font-size: 0.76rem; color: var(--muted); flex: 1; }
+    .hero-footer { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+    .toast-wrap {
+      position: fixed; top: 16px; right: 16px; z-index: 999; display: flex; flex-direction: column; gap: 8px;
+      max-width: 380px;
+    }
+    .toast {
+      padding: 10px 14px; border-radius: 6px; font-family: var(--mono); font-size: 0.74rem;
+      border: 1px solid var(--emerald); background: #132119; color: #d8ffe4;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+    .toast.error { border-color: var(--crimson); background: #2c1518; color: #ffd4d6; }
+    details summary {
+      cursor: pointer; font-family: var(--mono); font-size: 0.72rem; color: var(--muted);
+      letter-spacing: 0.05em; text-transform: uppercase; user-select: none;
+    }
+    code.inline {
+      font-family: var(--mono); font-size: 0.76rem; padding: 2px 5px; border-radius: 4px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--bronze);
+    }
+    .google-icon { width: 16px; height: 16px; }
+  </style>
+</head>
+<body>
+  <div id="toastWrap" class="toast-wrap"></div>
+
+  <!-- AUTH VIEW -->
+  <div id="authView" class="center-shell">
+    <div class="auth-card">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <img src="/favicon.svg" width="32" height="32" alt="Ninja World">
+        <span class="pill admin">SECTOR 09 // ADMIN CONSOLE</span>
+      </div>
+      <h2>Sign In Required</h2>
+      <p>Authenticate with your Google account. Only accounts assigned the <code class="inline">ADMIN</code> role can manage player roles or grant heroes.</p>
+
+      <div id="authError" class="notice error hidden"></div>
+      <div id="googleConfigNotice" class="notice hidden"></div>
+
+      <button id="googleSignInBtn" class="btn btn-primary" style="width:100%;padding:12px 16px;" disabled>
+        <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#16090a" d="M21.8 12.23c0-.72-.06-1.41-.18-2.08H12v3.94h5.5a4.7 4.7 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.51z"/>
+          <path fill="#16090a" d="M12 22c2.76 0 5.07-.91 6.76-2.47l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.64A10 10 0 0 0 12 22z"/>
+          <path fill="#16090a" d="M6.28 13.74a6 6 0 0 1 0-3.48V7.62H2.87a10 10 0 0 0 0 8.76l3.41-2.64z"/>
+          <path fill="#16090a" d="M12 6.05c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.07 2.98 14.76 2 12 2a10 10 0 0 0-9.13 5.62l3.41 2.64C7.09 7.85 9.34 6.05 12 6.05z"/>
+        </svg>
+        <span id="googleBtnLabel">Loading Auth Config...</span>
+      </button>
+
+      <div class="divider"></div>
+
+      <details>
+        <summary>Dev / JWT Token Sign-In</summary>
+        <div style="margin-top:12px;">
+          <div class="form-row">
+            <label class="field-lbl" for="devTokenInput">Dev OAuth Subject (e.g. dev:admin_1:admin@example.com)</label>
+            <input id="devTokenInput" type="text" placeholder="dev:admin_1:you@example.com">
+          </div>
+          <button id="devOAuthBtn" class="btn" style="width:100%;margin-bottom:12px;">Sign In via /v1/auth/oauth</button>
+
+          <div class="form-row">
+            <label class="field-lbl" for="jwtPasteInput">Or Paste Existing Access JWT</label>
+            <input id="jwtPasteInput" type="password" placeholder="eyJhbGciOi...">
+          </div>
+          <button id="jwtPasteBtn" class="btn btn-ghost" style="width:100%;">Use Access JWT</button>
+        </div>
+      </details>
+
+      <div style="margin-top:16px;text-align:center;">
+        <a href="/docs" class="sub" style="color:var(--muted);font-family:var(--mono);font-size:0.72rem;">Open Swagger UI &rarr;</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- FORBIDDEN GATE -->
+  <div id="forbiddenView" class="center-shell hidden">
+    <div class="auth-card">
+      <span class="pill admin">403 // ACCESS DENIED</span>
+      <h2>ADMIN Role Required</h2>
+      <p>Your account is authenticated, but it currently has the <code class="inline">PLAYER</code> role.</p>
+      <div class="notice" id="forbiddenInfo"></div>
+      <p style="font-size:0.8rem;">To grant access, ask an existing Admin to promote this account, or add your email/user_id to <code class="inline">ADMIN_EMAILS</code> / <code class="inline">ADMIN_USER_IDS</code> in the API server environment and sign in again.</p>
+      <div style="display:flex;gap:10px;margin-top:16px;">
+        <button id="retryAdminCheckBtn" class="btn btn-primary" style="flex:1;">Recheck Role</button>
+        <button id="forbiddenSignOutBtn" class="btn btn-ghost">Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN CONSOLE -->
+  <div id="consoleView" class="container hidden">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/favicon.svg" alt="Ninja World">
+        <div>
+          <h1>Ninja World // Admin Console</h1>
+          <div class="sub">Role Management &amp; Operative Granting</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="adminBadge" class="pill admin">ADMIN</span>
+        <span id="adminIdentity" class="sub" style="font-family:var(--mono);font-size:0.74rem;color:var(--muted);"></span>
+        <a href="/docs" class="btn btn-sm btn-ghost">Swagger UI</a>
+        <button id="signOutBtn" class="btn btn-sm btn-danger">Sign Out</button>
+      </div>
+    </header>
+
+    <div class="grid-2">
+      <!-- Left: Players & Role Management -->
+      <section class="panel">
+        <div class="panel-header">
+          <h3>Players &amp; Roles</h3>
+          <span id="playerCountPill" class="pill">0</span>
+        </div>
+        <div class="panel-body">
+          <div class="search-row">
+            <input id="playerSearchInput" type="text" placeholder="Search callsign, email, or user_id...">
+            <button id="refreshPlayersBtn" class="btn btn-sm">Refresh</button>
+          </div>
+          <div id="playerList" class="player-list"></div>
+        </div>
+      </section>
+
+      <!-- Right: Grant Heroes -->
+      <section class="panel">
+        <div class="panel-header">
+          <h3>Hero Grant Console</h3>
+          <span id="selectedPlayerPill" class="pill">No Player Selected</span>
+        </div>
+        <div class="panel-body">
+          <div id="selectedPlayerBanner" class="notice">
+            Select a player on the left to inspect their owned heroes and grant operatives (such as <strong>VERA</strong>).
+          </div>
+
+          <div class="grant-controls">
+            <div class="mini-field">
+              <label class="field-lbl" for="grantLevelInput">Level (1-60)</label>
+              <input id="grantLevelInput" type="number" min="1" max="60" value="1">
+            </div>
+            <div class="mini-field">
+              <label class="field-lbl" for="grantStarsInput">Stars (Default)</label>
+              <input id="grantStarsInput" type="number" min="1" max="5" placeholder="Auto">
+            </div>
+            <div style="flex:1;min-width:160px;font-family:var(--mono);font-size:0.72rem;color:var(--muted);">
+              Changes take effect immediately in MongoDB and are returned on the player's next <code class="inline">/v1/profile</code> sync.
+            </div>
+          </div>
+
+          <div id="heroGrid" class="hero-grid"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    const STORAGE_ACCESS = 'nw_admin_access_token';
+    const STORAGE_REFRESH = 'nw_admin_refresh_token';
+
+    const state = {
+      accessToken: localStorage.getItem(STORAGE_ACCESS) || '',
+      refreshToken: localStorage.getItem(STORAGE_REFRESH) || '',
+      webConfig: null,
+      me: null,
+      players: [],
+      catalog: [],
+      selectedUserId: '',
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function toast(msg, isError = false) {
+      const el = document.createElement('div');
+      el.className = 'toast' + (isError ? ' error' : '');
+      el.textContent = msg;
+      $('toastWrap').appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function saveTokens(access, refresh) {
+      state.accessToken = access || '';
+      state.refreshToken = refresh || state.refreshToken || '';
+      if (state.accessToken) localStorage.setItem(STORAGE_ACCESS, state.accessToken);
+      else localStorage.removeItem(STORAGE_ACCESS);
+      if (state.refreshToken) localStorage.setItem(STORAGE_REFRESH, state.refreshToken);
+      else localStorage.removeItem(STORAGE_REFRESH);
+    }
+
+    function clearTokens() {
+      state.accessToken = '';
+      state.refreshToken = '';
+      state.me = null;
+      localStorage.removeItem(STORAGE_ACCESS);
+      localStorage.removeItem(STORAGE_REFRESH);
+    }
+
+    function showView(viewId) {
+      ['authView', 'forbiddenView', 'consoleView'].forEach((id) => {
+        $(id).classList.toggle('hidden', id !== viewId);
+      });
+    }
+
+    async function apiFetch(path, options = {}, allowRefresh = true) {
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+      if (state.accessToken) {
+        headers['Authorization'] = `Bearer ${state.accessToken}`;
+      }
+      const res = await fetch(path, { ...options, headers });
+      if (res.status === 401 && allowRefresh && state.refreshToken) {
+        const refreshed = await tryRefresh();
+        if (refreshed) return apiFetch(path, options, false);
+      }
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok) {
+        const err = new Error(data?.error?.message || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.code = data?.error?.code || 'ERROR';
+        throw err;
+      }
+      return data;
+    }
+
+    async function tryRefresh() {
+      try {
+        const res = await fetch('/v1/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: state.refreshToken }),
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        saveTokens(data.access_token, data.refresh_token);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function setAuthError(msg) {
+      const box = $('authError');
+      if (!msg) {
+        box.classList.add('hidden');
+        box.textContent = '';
+      } else {
+        box.textContent = msg;
+        box.classList.remove('hidden');
+      }
+    }
+
+    async function loadWebConfig() {
+      try {
+        const cfg = await fetch('/v1/auth/web-config').then((r) => r.json());
+        state.webConfig = cfg;
+        const btn = $('googleSignInBtn');
+        const notice = $('googleConfigNotice');
+        if (cfg.google_enabled && cfg.firebase_api_key && cfg.firebase_auth_domain) {
+          btn.disabled = false;
+          $('googleBtnLabel').textContent = 'Sign in with Google';
+          notice.classList.add('hidden');
+        } else {
+          btn.disabled = true;
+          $('googleBtnLabel').textContent = 'Google Sign-In Not Configured';
+          notice.textContent = 'Set FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID on the API server to enable Google Sign-In.';
+          notice.classList.remove('hidden');
+        }
+      } catch (err) {
+        $('googleBtnLabel').textContent = 'Auth Config Unavailable';
+        setAuthError(`Failed to load /v1/auth/web-config: ${err.message}`);
+      }
+    }
+
+    async function signInWithGoogle() {
+      setAuthError('');
+      const cfg = state.webConfig;
+      if (!cfg?.firebase_api_key || !cfg?.firebase_auth_domain) {
+        setAuthError('Firebase Web Auth environment variables are not configured on the server.');
+        return;
+      }
+      const btn = $('googleSignInBtn');
+      btn.disabled = true;
+      $('googleBtnLabel').textContent = 'Opening Google Sign-In...';
+      try {
+        const [{ initializeApp, getApps }, { getAuth, GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js'),
+        ]);
+        const app = getApps().length
+          ? getApps()[0]
+          : initializeApp({
+              apiKey: cfg.firebase_api_key,
+              authDomain: cfg.firebase_auth_domain,
+              projectId: cfg.firebase_project_id || undefined,
+              appId: cfg.firebase_app_id || undefined,
+            });
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const cred = await signInWithPopup(auth, provider);
+        const idToken = await cred.user.getIdToken();
+
+        const authRes = await fetch('/v1/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id_token: idToken,
+            operative_name: cred.user.displayName || undefined,
+          }),
+        });
+        const payload = await authRes.json();
+        if (!authRes.ok) {
+          throw new Error(payload?.error?.message || `HTTP ${authRes.status}`);
+        }
+        saveTokens(payload.access_token, payload.refresh_token);
+        await enterConsole();
+      } catch (err) {
+        setAuthError(err.message || 'Google sign-in failed');
+      } finally {
+        btn.disabled = false;
+        $('googleBtnLabel').textContent = 'Sign in with Google';
+      }
+    }
+
+    async function signInWithDevOAuth() {
+      setAuthError('');
+      const token = $('devTokenInput').value.trim();
+      if (!token) {
+        setAuthError('Enter a dev token like dev:admin_1:you@example.com');
+        return;
+      }
+      try {
+        const res = await fetch('/v1/auth/oauth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'google_play', provider_token: token }),
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+        saveTokens(payload.access_token, payload.refresh_token);
+        await enterConsole();
+      } catch (err) {
+        setAuthError(err.message);
+      }
+    }
+
+    async function enterConsole() {
+      if (!state.accessToken) {
+        showView('authView');
+        return;
+      }
+      try {
+        const me = await apiFetch('/v1/admin/me');
+        state.me = me.player_account;
+        const email = state.me.auth_links?.[0]?.email || '';
+        $('adminIdentity').textContent = `${state.me.operative_name}${email ? ` (${email})` : ''}`;
+        showView('consoleView');
+        await Promise.all([loadCatalog(), loadPlayers()]);
+      } catch (err) {
+        if (err.status === 403) {
+          let profile = null;
+          try { profile = await apiFetch('/v1/profile'); } catch (_) {}
+          const acc = profile?.account;
+          const mail = acc?.auth_links?.[0]?.email || 'none';
+          $('forbiddenInfo').innerHTML = acc
+            ? `User ID: <strong>${escapeHtml(acc.user_id)}</strong><br>Callsign: <strong>${escapeHtml(acc.operative_name)}</strong><br>Email: <strong>${escapeHtml(mail)}</strong><br>Role: <strong>${escapeHtml(acc.role)}</strong>`
+            : escapeHtml(err.message);
+          showView('forbiddenView');
+        } else {
+          clearTokens();
+          setAuthError(err.message || 'Session expired');
+          showView('authView');
+        }
+      }
+    }
+
+    async function loadCatalog() {
+      const res = await apiFetch('/v1/admin/heroes/catalog');
+      state.catalog = res.heroes || [];
+      renderHeroes();
+    }
+
+    async function loadPlayers() {
+      const q = $('playerSearchInput').value.trim();
+      const qs = q ? `?q=${encodeURIComponent(q)}&limit=100` : '?limit=100';
+      const res = await apiFetch(`/v1/admin/players${qs}`);
+      state.players = res.players || [];
+      $('playerCountPill').textContent = String(state.players.length);
+
+      if (!state.selectedUserId && state.players.length > 0) {
+        state.selectedUserId = state.players[0].user_id;
+      } else if (state.selectedUserId && !state.players.some((p) => p.user_id === state.selectedUserId)) {
+        state.selectedUserId = state.players[0]?.user_id || '';
+      }
+
+      renderPlayers();
+      renderHeroes();
+    }
+
+    function getSelectedPlayer() {
+      return state.players.find((p) => p.user_id === state.selectedUserId) || null;
+    }
+
+    function renderPlayers() {
+      const list = $('playerList');
+      if (!state.players.length) {
+        list.innerHTML = '<div class="notice">No matching player accounts found.</div>';
+        return;
+      }
+      list.innerHTML = state.players.map((p) => {
+        const isActive = p.user_id === state.selectedUserId;
+        const isSelf = state.me && p.user_id === state.me.user_id;
+        const isAdmin = p.role === 'admin';
+        const chips = (p.owned_operative_ids || []).map((id) => `<span class="chip">${escapeHtml(id)}</span>`).join('') || '<span class="player-meta">No companions</span>';
+        return `
+          <div class="player-card ${isActive ? 'active' : ''}" data-select-uid="${escapeHtml(p.user_id)}">
+            <div class="player-head">
+              <div>
+                <div class="player-name">${escapeHtml(p.operative_name)} <span class="player-meta">Lv.${p.level}</span></div>
+                <div class="player-meta">${escapeHtml(p.email || 'no linked email')}</div>
+                <div class="player-meta">${escapeHtml(p.user_id)}</div>
+              </div>
+              <span class="pill ${isAdmin ? 'admin' : 'player'}">${escapeHtml(p.role)}</span>
+            </div>
+            <div class="chip-row">${chips}</div>
+            <div class="player-actions">
+              <span class="player-meta">${p.owned_operative_ids.length} companions</span>
+              <button class="btn btn-sm ${isAdmin ? 'btn-danger' : ''}"
+                data-role-uid="${escapeHtml(p.user_id)}"
+                data-next-role="${isAdmin ? 'player' : 'admin'}"
+                ${isSelf && isAdmin ? 'disabled title="Cannot demote yourself"' : ''}>
+                ${isAdmin ? 'Set Player' : 'Make Admin'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-select-uid]').forEach((card) => {
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          state.selectedUserId = card.dataset.selectUid;
+          renderPlayers();
+          renderHeroes();
+        });
+      });
+
+      list.querySelectorAll('[data-role-uid]').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const uid = btn.dataset.roleUid;
+          const nextRole = btn.dataset.nextRole;
+          btn.disabled = true;
+          try {
+            const res = await apiFetch(`/v1/admin/players/${encodeURIComponent(uid)}/role`, {
+              method: 'PUT',
+              body: JSON.stringify({ role: nextRole }),
+            });
+            toast(`Updated ${res.player_account.operative_name} role → ${res.player_account.role.toUpperCase()}`);
+            await loadPlayers();
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    function renderHeroes() {
+      const player = getSelectedPlayer();
+      const pill = $('selectedPlayerPill');
+      const banner = $('selectedPlayerBanner');
+      const grid = $('heroGrid');
+
+      if (!player) {
+        pill.textContent = 'No Player Selected';
+        banner.innerHTML = 'Select a player on the left to inspect owned heroes and grant operatives.';
+      } else {
+        pill.textContent = `${player.operative_name} (${player.role.toUpperCase()})`;
+        const ownedList = player.owned_operative_ids.length
+          ? player.owned_operative_ids.map((id) => `<code class="inline">${escapeHtml(id)}</code>`).join(' ')
+          : 'none';
+        banner.innerHTML = `Target: <strong>${escapeHtml(player.operative_name)}</strong> (${escapeHtml(player.email || player.user_id)})<br>Owned companions: ${ownedList}`;
+      }
+
+      const ownedSet = new Set((player?.owned_operative_ids || []).map((id) => id.toLowerCase()));
+
+      grid.innerHTML = state.catalog.map((h) => {
+        const isProtag = Boolean(h.is_protagonist);
+        const isOwned = isProtag || ownedSet.has(h.operative_id.toLowerCase());
+        const stars = '★'.repeat(h.default_rank_stars);
+        const badgeHtml = isProtag
+          ? '<span class="pill owned">ALWAYS OWNED</span>'
+          : (isOwned
+              ? '<span class="pill owned">OWNED</span>'
+              : `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;"><span class="pill rarity">${escapeHtml(h.rarity)} ${stars}</span><span class="pill">NOT GRANTED</span></div>`);
+        const footerHtml = isProtag
+          ? '<button class="btn btn-sm" style="flex:1;" disabled>Starter Protagonist</button>'
+          : (isOwned
+              ? `<button class="btn btn-sm btn-danger" style="flex:1;" data-revoke-op="${escapeHtml(h.operative_id)}" ${!player ? 'disabled' : ''}>Revoke</button>`
+              : `<button class="btn btn-sm btn-primary" style="flex:1;" data-grant-op="${escapeHtml(h.operative_id)}" ${!player ? 'disabled' : ''}>Grant ${escapeHtml(h.display_name)}</button>`);
+        return `
+          <div class="hero-card ${isOwned ? 'owned' : ''}">
+            <div class="hero-top">
+              <div>
+                <div class="hero-title">${escapeHtml(h.display_name)}</div>
+                <div class="hero-sub">${escapeHtml(h.operative_id)} &middot; ${escapeHtml(h.archetype)}</div>
+              </div>
+              ${badgeHtml}
+            </div>
+            <div class="stat-grid">
+              <div><span>HP</span><strong>${h.base_hp}</strong></div>
+              <div><span>ATK</span><strong>${h.base_atk}</strong></div>
+              <div><span>DEF</span><strong>${h.base_def}</strong></div>
+              <div><span>SPD</span><strong>${h.base_spd}</strong></div>
+            </div>
+            <div class="hero-desc"><strong>${escapeHtml(h.ultimate_name)}</strong> &mdash; ${escapeHtml(h.reactive_trigger_desc)}</div>
+            <div class="hero-footer">
+              ${footerHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-grant-op]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          const opId = btn.dataset.grantOp;
+          const lvlRaw = parseInt($('grantLevelInput').value, 10);
+          const starsRaw = parseInt($('grantStarsInput').value, 10);
+          const body = { operative_id: opId };
+          if (!Number.isNaN(lvlRaw) && lvlRaw >= 1 && lvlRaw <= 60) body.level = lvlRaw;
+          if (!Number.isNaN(starsRaw) && starsRaw >= 1 && starsRaw <= 5) body.rank_stars = starsRaw;
+          btn.disabled = true;
+          try {
+            const res = await apiFetch(`/v1/admin/players/${encodeURIComponent(p.user_id)}/heroes`, {
+              method: 'POST',
+              body: JSON.stringify(body),
+            });
+            p.owned_operative_ids = res.owned_operative_ids;
+            toast(`Granted ${opId.toUpperCase()} to ${p.operative_name}`);
+            renderPlayers();
+            renderHeroes();
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      grid.querySelectorAll('[data-revoke-op]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const p = getSelectedPlayer();
+          if (!p) return;
+          const opId = btn.dataset.revokeOp;
+          btn.disabled = true;
+          try {
+            const res = await apiFetch(
+              `/v1/admin/players/${encodeURIComponent(p.user_id)}/heroes/${encodeURIComponent(opId)}`,
+              { method: 'DELETE' }
+            );
+            p.owned_operative_ids = res.owned_operative_ids;
+            toast(`Revoked ${opId.toUpperCase()} from ${p.operative_name}`);
+            renderPlayers();
+            renderHeroes();
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    $('googleSignInBtn').addEventListener('click', signInWithGoogle);
+    $('devOAuthBtn').addEventListener('click', signInWithDevOAuth);
+    $('jwtPasteBtn').addEventListener('click', async () => {
+      setAuthError('');
+      const tok = $('jwtPasteInput').value.trim();
+      if (!tok) { setAuthError('Paste an access JWT first'); return; }
+      saveTokens(tok, '');
+      await enterConsole();
+    });
+    $('refreshPlayersBtn').addEventListener('click', () => loadPlayers().catch((e) => toast(e.message, true)));
+    $('playerSearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') loadPlayers().catch((err) => toast(err.message, true));
+    });
+    $('retryAdminCheckBtn').addEventListener('click', enterConsole);
+    ['signOutBtn', 'forbiddenSignOutBtn'].forEach((id) => {
+      $(id).addEventListener('click', () => {
+        clearTokens();
+        showView('authView');
+      });
+    });
+
+    await loadWebConfig();
+    if (state.accessToken) {
+      await enterConsole();
+    } else {
+      showView('authView');
+    }
+  </script>
+</body>
+</html>

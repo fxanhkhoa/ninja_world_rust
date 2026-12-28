@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use mongodb::bson::doc;
@@ -16,9 +16,10 @@ use crate::error::{AppError, AppJson, AppResult, ErrorEnvelope};
 use crate::middleware::{issue_token_pair, verify_refresh_token, AuthUser, TokenPair};
 use crate::models::{
     gear_sets, AccountStatus, AuthLink, AuthProvider, CampaignProgress, CombatVerb,
-    CustomHeroProfile, CyberGearInstance, FormationPosition, GearRarity, GearSlot, GearSubStat,
+    CustomHeroProfile, CustomSkillLoadout, CyberGearInstance, FormationPosition, GearRarity,
+    GearSlot, GearSubStat,
     OperativeArchetype, OperativeInstance, PlayerAccount, PlayerSettings, SquadPreset, StatBlock,
-    StatType,
+    StatType, UserRole,
 };
 
 const DEFAULT_OPERATIVE_NAME: &str = "SHADOW_LEAD";
@@ -44,6 +45,30 @@ pub struct OAuthLoginRequest {
 pub struct LinkProviderRequest {
     pub provider: AuthProvider,
     pub provider_token: String,
+}
+
+/// Request payload for `POST /v1/auth/google` accepting a Firebase or Google ID token.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct GoogleLoginRequest {
+    pub id_token: String,
+    #[serde(default)]
+    pub operative_name: Option<String>,
+}
+
+/// Public (non-secret) web authentication configuration consumed by the `/admin` UI.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WebAuthConfigResponse {
+    pub google_enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firebase_api_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firebase_auth_domain: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firebase_project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firebase_app_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub google_client_id: Option<String>,
 }
 
 /// Refresh token rotation payload.
@@ -190,6 +215,7 @@ pub fn build_starter_seed(
         trigger_chips: 6,
         settings_json: PlayerSettings::default(),
         b_completed_ftue: false,
+        role: UserRole::Player,
         status: AccountStatus::Active,
         refresh_token_version: 1,
         created_at: now,
@@ -333,6 +359,7 @@ pub fn build_starter_seed(
         unlocked_skill_nodes: vec!["node_kage_protocol_01".to_string()],
         equipped_trigger_protocols: vec!["proto_ignite_displace".to_string()],
         starter_combo_sequence: vec![CombatVerb::Strike, CombatVerb::Displace],
+        custom_skill_loadout: CustomSkillLoadout::default(),
         gear_ids: Default::default(),
         base_stats: StatBlock {
             max_hp: 380,
@@ -514,11 +541,313 @@ async fn seed_new_player(state: &AppState, bundle: &StarterSeedBundle) -> AppRes
 /// Mounts all `/v1/auth/*` endpoints.
 pub fn router() -> Router<AppState> {
     Router::new()
+        .route("/web-config", get(web_auth_config))
         .route("/guest", post(guest_auth))
+        .route("/google", post(google_login))
         .route("/oauth", post(oauth_login))
         .route("/link", post(link_provider))
         .route("/refresh", post(refresh_token))
         .route("/logout", post(logout))
+}
+
+/// Returns non-secret Firebase / Google Sign-In configuration for the embedded `/admin` UI.
+#[utoipa::path(
+    get,
+    path = "/v1/auth/web-config",
+    tag = "Auth",
+    summary = "Get public Google/Firebase web authentication configuration",
+    responses(
+        (status = 200, description = "Public web auth configuration", body = WebAuthConfigResponse),
+    )
+)]
+pub(crate) async fn web_auth_config(
+    State(state): State<AppState>,
+) -> Json<WebAuthConfigResponse> {
+    let cfg = &state.config;
+    let google_enabled = cfg.firebase_api_key.is_some() || cfg.google_client_id.is_some();
+    Json(WebAuthConfigResponse {
+        google_enabled,
+        firebase_api_key: cfg.firebase_api_key.clone(),
+        firebase_auth_domain: cfg.firebase_auth_domain.clone(),
+        firebase_project_id: cfg.firebase_project_id.clone(),
+        firebase_app_id: cfg.firebase_app_id.clone(),
+        google_client_id: cfg.google_client_id.clone(),
+    })
+}
+
+/// Authenticates via a Firebase Auth ID token or Google OAuth ID token.
+#[utoipa::path(
+    post,
+    path = "/v1/auth/google",
+    tag = "Auth",
+    summary = "Authenticate or register using a verified Firebase or Google ID token",
+    request_body = GoogleLoginRequest,
+    responses(
+        (status = 200, description = "Authenticated with JWT token pair", body = AuthResponse),
+        (status = 401, description = "Invalid or expired ID token", body = ErrorEnvelope),
+        (status = 403, description = "Account is suspended or banned", body = ErrorEnvelope),
+        (status = 422, description = "Validation error", body = ErrorEnvelope),
+        (status = 503, description = "Google authentication not configured on server", body = ErrorEnvelope),
+    )
+)]
+pub(crate) async fn google_login(
+    State(state): State<AppState>,
+    AppJson(payload): AppJson<GoogleLoginRequest>,
+) -> AppResult<Json<AuthResponse>> {
+    let id_token = payload.id_token.trim();
+    if id_token.is_empty() {
+        return Err(AppError::Validation("id_token must not be empty".to_string()));
+    }
+
+    let (identity, display_name) = verify_google_id_token(&state.config, id_token).await?;
+    let accounts = state.player_accounts();
+
+    let mut existing = accounts
+        .find_one(doc! { "auth_links.provider_key": &identity.provider_key })
+        .await?;
+
+    if existing.is_none() {
+        if let Some(mail) = identity.email.as_deref() {
+            let escaped = escape_regex(mail);
+            existing = accounts
+                .find_one(doc! {
+                    "auth_links.email": { "$regex": format!("^{escaped}$"), "$options": "i" }
+                })
+                .await?;
+        }
+    }
+
+    if let Some(existing_account) = existing {
+        ensure_account_active(&existing_account)?;
+        let should_promote = existing_account.role != UserRole::Admin
+            && state
+                .config
+                .is_bootstrap_admin(&existing_account.user_id, identity.email.as_deref());
+
+        let now_str = rfc3339_timestamp(Utc::now());
+        let mut set_doc = doc! {
+            "last_login_at": &now_str,
+            "updated_at": &now_str,
+        };
+        if should_promote {
+            set_doc.insert("role", "admin");
+        }
+
+        let updated = accounts
+            .find_one_and_update(
+                doc! { "user_id": &existing_account.user_id },
+                doc! { "$set": set_doc },
+            )
+            .return_document(ReturnDocument::After)
+            .await?
+            .unwrap_or(existing_account);
+
+        let tokens = issue_token_pair(
+            &updated.user_id,
+            updated.refresh_token_version,
+            &state.config,
+        )?;
+
+        return Ok(Json(AuthResponse {
+            access_token: tokens.access_token,
+            refresh_token: tokens.refresh_token,
+            token_type: tokens.token_type,
+            expires_in: tokens.expires_in,
+            is_new_account: false,
+            player_account: updated,
+        }));
+    }
+
+    let now = Utc::now();
+    let user_id = format!("usr_{}", Uuid::new_v4().simple());
+    let preferred_name = payload.operative_name.or(display_name);
+    let operative_name = sanitize_operative_name(preferred_name);
+    let role = if state
+        .config
+        .is_bootstrap_admin(&user_id, identity.email.as_deref())
+    {
+        UserRole::Admin
+    } else {
+        UserRole::Player
+    };
+    let auth_link = AuthLink {
+        provider: identity.provider,
+        provider_key: identity.provider_key,
+        provider_subject: identity.provider_subject,
+        email: identity.email,
+        linked_at: now,
+    };
+
+    let mut bundle = build_starter_seed(user_id, operative_name, vec![auth_link], now);
+    bundle.account.role = role;
+    seed_new_player(&state, &bundle).await?;
+
+    let tokens = issue_token_pair(
+        &bundle.account.user_id,
+        bundle.account.refresh_token_version,
+        &state.config,
+    )?;
+
+    Ok(Json(AuthResponse {
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+        token_type: tokens.token_type,
+        expires_in: tokens.expires_in,
+        is_new_account: true,
+        player_account: bundle.account,
+    }))
+}
+
+async fn verify_google_id_token(
+    config: &crate::config::AppConfig,
+    id_token: &str,
+) -> AppResult<(VerifiedOAuthIdentity, Option<String>)> {
+    let client = reqwest::Client::new();
+
+    if let Some(api_key) = config.firebase_api_key.as_deref() {
+        let url = format!("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={api_key}");
+        let res = client
+            .post(url)
+            .json(&serde_json::json!({ "idToken": id_token }))
+            .send()
+            .await
+            .map_err(|err| {
+                tracing::error!(error = %err, "Firebase accounts:lookup request failed");
+                AppError::ServiceUnavailable("Failed to reach Firebase auth service".to_string())
+            })?;
+
+        if !res.status().is_success() {
+            return Err(AppError::Unauthorized(
+                "Invalid or expired Firebase ID token".to_string(),
+            ));
+        }
+
+        let body: serde_json::Value = res.json().await.map_err(|err| {
+            tracing::error!(error = %err, "Failed to parse Firebase accounts:lookup JSON");
+            AppError::Unauthorized("Invalid Firebase auth response".to_string())
+        })?;
+
+        let user = body
+            .get("users")
+            .and_then(|u| u.as_array())
+            .and_then(|arr| arr.first())
+            .ok_or_else(|| AppError::Unauthorized("Invalid Firebase ID token".to_string()))?;
+
+        let local_id = user
+            .get("localId")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| AppError::Unauthorized("Firebase token missing localId".to_string()))?;
+
+        let email = user
+            .get("email")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
+
+        let display_name = user
+            .get("displayName")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        // Match UE5 UNWGoogleAuthSubsystem format: dev:firebase_<uid>:<email> -> google_play:firebase_<uid>
+        let provider_subject = format!("firebase_{local_id}");
+        let provider_key = format!("google_play:{provider_subject}");
+
+        return Ok((
+            VerifiedOAuthIdentity {
+                provider: AuthProvider::GooglePlay,
+                provider_subject,
+                provider_key,
+                email,
+            },
+            display_name,
+        ));
+    }
+
+    if let Some(expected_client_id) = config.google_client_id.as_deref() {
+        let res = client
+            .get("https://oauth2.googleapis.com/tokeninfo")
+            .query(&[("id_token", id_token)])
+            .send()
+            .await
+            .map_err(|err| {
+                tracing::error!(error = %err, "Google tokeninfo request failed");
+                AppError::ServiceUnavailable("Failed to reach Google auth service".to_string())
+            })?;
+
+        if !res.status().is_success() {
+            return Err(AppError::Unauthorized(
+                "Invalid or expired Google ID token".to_string(),
+            ));
+        }
+
+        let body: serde_json::Value = res.json().await.map_err(|err| {
+            tracing::error!(error = %err, "Failed to parse Google tokeninfo JSON");
+            AppError::Unauthorized("Invalid Google tokeninfo response".to_string())
+        })?;
+
+        let aud = body.get("aud").and_then(|v| v.as_str()).unwrap_or_default();
+        if aud != expected_client_id {
+            return Err(AppError::Unauthorized(
+                "Google ID token audience mismatch".to_string(),
+            ));
+        }
+
+        let sub = body
+            .get("sub")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| AppError::Unauthorized("Google token missing sub".to_string()))?;
+
+        let email = body
+            .get("email")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
+
+        let name = body
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let provider_subject = format!("google_{sub}");
+        let provider_key = format!("google_play:{provider_subject}");
+
+        return Ok((
+            VerifiedOAuthIdentity {
+                provider: AuthProvider::GooglePlay,
+                provider_subject,
+                provider_key,
+                email,
+            },
+            name,
+        ));
+    }
+
+    Err(AppError::ServiceUnavailable(
+        "Google authentication is not configured on the server".to_string(),
+    ))
+}
+
+fn escape_regex(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 8);
+    for ch in input.chars() {
+        if matches!(
+            ch,
+            '\\' | '.' | '^' | '$' | '|' | '?' | '*' | '+' | '(' | ')' | '[' | ']' | '{' | '}'
+        ) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 /// Creates a new Guest account, seeds starter MongoDB documents, and issues a JWT token pair.
@@ -588,12 +917,20 @@ pub(crate) async fn oauth_login(
         .await?
     {
         ensure_account_active(&existing)?;
+        let should_promote = existing.role != UserRole::Admin
+            && state
+                .config
+                .is_bootstrap_admin(&existing.user_id, identity.email.as_deref());
 
         let now_str = rfc3339_timestamp(Utc::now());
+        let mut set_doc = doc! { "last_login_at": &now_str, "updated_at": &now_str };
+        if should_promote {
+            set_doc.insert("role", "admin");
+        }
         let updated = accounts
             .find_one_and_update(
                 doc! { "user_id": &existing.user_id },
-                doc! { "$set": { "last_login_at": &now_str, "updated_at": &now_str } },
+                doc! { "$set": set_doc },
             )
             .return_document(ReturnDocument::After)
             .await?
@@ -618,6 +955,14 @@ pub(crate) async fn oauth_login(
     let now = Utc::now();
     let user_id = format!("usr_{}", Uuid::new_v4().simple());
     let operative_name = sanitize_operative_name(payload.operative_name);
+    let role = if state
+        .config
+        .is_bootstrap_admin(&user_id, identity.email.as_deref())
+    {
+        UserRole::Admin
+    } else {
+        UserRole::Player
+    };
     let auth_link = AuthLink {
         provider: identity.provider,
         provider_key: identity.provider_key,
@@ -626,7 +971,8 @@ pub(crate) async fn oauth_login(
         linked_at: now,
     };
 
-    let bundle = build_starter_seed(user_id, operative_name, vec![auth_link], now);
+    let mut bundle = build_starter_seed(user_id, operative_name, vec![auth_link], now);
+    bundle.account.role = role;
     seed_new_player(&state, &bundle).await?;
 
     let tokens = issue_token_pair(

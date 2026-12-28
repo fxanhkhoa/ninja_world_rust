@@ -16,6 +16,7 @@ use crate::openapi::ApiDoc;
 
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/favicon.ico");
 const FAVICON_SVG: &[u8] = include_bytes!("../assets/favicon.svg");
+const ADMIN_HTML: &str = include_str!("../assets/admin.html");
 
 /// JSON payload returned by `GET /health`.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -42,6 +43,7 @@ pub fn build_router(state: AppState) -> Router {
 
     let v1_routes = Router::new()
         .nest("/auth", crate::routes::auth::router())
+        .nest("/admin", crate::routes::admin::router())
         .merge(crate::routes::profile::router())
         .merge(crate::routes::patcher::router())
         .merge(crate::routes::squad::router())
@@ -52,6 +54,8 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/", get(index))
+        .route("/admin", get(admin_ui))
+        .route("/admin/", get(admin_ui))
         .route("/health", get(health_check))
         .nest("/v1", v1_routes)
         .route("/swagger-ui", get(|| async { Redirect::to("/docs/") }))
@@ -167,6 +171,7 @@ async fn index() -> Html<String> {
     <h1>{service}</h1>
     <p>v{version}</p>
     <nav>
+      <a href="/admin">Admin Console</a>
       <a href="/docs">Swagger UI</a>
       <a href="/api-docs/openapi.json">OpenAPI JSON</a>
       <a href="/health">/health</a>
@@ -175,6 +180,10 @@ async fn index() -> Html<String> {
 </body>
 </html>"#
     ))
+}
+
+async fn admin_ui() -> Html<&'static str> {
+    Html(ADMIN_HTML)
 }
 
 async fn favicon_ico() -> impl IntoResponse {
@@ -225,6 +234,13 @@ mod tests {
             jwt_refresh_ttl_secs: 2_592_000,
             bind_addr: "127.0.0.1:8081".to_string(),
             cors_allowed_origins,
+            admin_emails: vec![],
+            admin_user_ids: vec![],
+            firebase_api_key: None,
+            firebase_auth_domain: None,
+            firebase_project_id: None,
+            firebase_app_id: None,
+            google_client_id: None,
         };
 
         AppState {
@@ -485,5 +501,22 @@ mod tests {
                 .and_then(|v| v.to_str().ok()),
             Some("/docs/")
         );
+    }
+
+    #[tokio::test]
+    async fn admin_ui_route_serves_html() {
+        let router = build_router(lazy_state(vec![]).await);
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri("/admin")
+            .body(Body::empty())
+            .unwrap();
+        let res = router.oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let body = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let html = std::str::from_utf8(&body).expect("valid utf-8 admin html");
+        assert!(html.contains("Sign in with Google"));
+        assert!(html.contains("/v1/admin/players"));
+        assert!(html.contains("Hero Grant Console"));
     }
 }

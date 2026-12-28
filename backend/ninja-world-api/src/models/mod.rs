@@ -7,7 +7,7 @@ pub mod squad;
 
 pub use account::{
     AccountStatus, AuthLink, AuthProvider, BattlePrefs, PlayerAccount, PlayerSettings,
-    PromoRedemption,
+    PromoRedemption, UserRole,
 };
 pub use campaign::{CampaignProgress, StageDefinition, StageMasteryCriteria};
 pub use combat_contract::{
@@ -18,5 +18,8 @@ pub use combat_contract::{
 pub use gear::{
     gear_sets, CyberGearInstance, GearForgeRecipe, GearRarity, GearSlot, GearSubStat, StatType,
 };
-pub use hero::{CustomHeroProfile, OperativeArchetype, OperativeInstance, StatBlock};
+pub use hero::{
+    CustomHeroProfile, CustomSkillLoadout, CustomSkillSlot, OperativeArchetype, OperativeInstance,
+    StatBlock,
+};
 pub use squad::{FormationPosition, SquadPreset};

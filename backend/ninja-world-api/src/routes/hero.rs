@@ -15,12 +15,12 @@ use crate::db::{rfc3339_timestamp, AppState};
 use crate::error::{AppError, AppJson, AppResult, ErrorEnvelope};
 use crate::middleware::AuthUser;
 use crate::models::{
-    AccountStatus, CombatVerb, CustomHeroProfile, CyberGearInstance, FormationPosition,
-    OperativeInstance, PlayerAccount,
+    AccountStatus, CombatVerb, CustomHeroProfile, CustomSkillLoadout, CustomSkillSlot,
+    CyberGearInstance, FormationPosition, OperativeInstance, PlayerAccount,
 };
 use crate::services::{
-    compile_operative, compile_raiden, find_skill_node, CompiledOperativeDetail, SkillNodeDef,
-    RAIDEN_SKILL_TREE,
+    compile_operative, compile_raiden, find_skill_module, find_skill_node, list_skill_modules,
+    CompiledOperativeDetail, SkillModuleDef, SkillNodeDef, RAIDEN_SKILL_TREE,
 };
 
 /// Maximum number of interchangeable Ninjutsu trigger protocols equipped on Raiden.
@@ -112,6 +112,43 @@ impl From<&SkillNodeDef> for SkillNodeCatalogEntry {
     }
 }
 
+/// Serializable skill module definition exposed in the Heroes roster response.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SkillModuleCatalogEntry {
+    pub module_id: String,
+    pub slot: CustomSkillSlot,
+    pub display_name: String,
+    pub description: String,
+    pub verb: CombatVerb,
+    #[serde(default)]
+    pub capture_tags: Vec<String>,
+    pub resulting_tag: String,
+    pub base_damage: f32,
+    pub primary_param: f32,
+    pub secondary_param: f32,
+    pub anim_key: String,
+    pub approach_style: String,
+}
+
+impl From<&SkillModuleDef> for SkillModuleCatalogEntry {
+    fn from(def: &SkillModuleDef) -> Self {
+        Self {
+            module_id: def.module_id.to_string(),
+            slot: def.slot,
+            display_name: def.display_name.to_string(),
+            description: def.description.to_string(),
+            verb: def.verb,
+            capture_tags: def.capture_tags.iter().map(|s| (*s).to_string()).collect(),
+            resulting_tag: def.resulting_tag.to_string(),
+            base_damage: def.base_damage,
+            primary_param: def.primary_param,
+            secondary_param: def.secondary_param,
+            anim_key: def.anim_key.to_string(),
+            approach_style: def.approach_style.to_string(),
+        }
+    }
+}
+
 /// Companion operative paired with its server-compiled stats and power score.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CompanionWithCompiled {
@@ -125,7 +162,24 @@ pub struct HeroesRosterResponse {
     pub raiden: CustomHeroProfile,
     pub raiden_compiled: CompiledOperativeDetail,
     pub skill_tree_catalog: Vec<SkillNodeCatalogEntry>,
+    #[serde(default)]
+    pub skill_module_catalog: Vec<SkillModuleCatalogEntry>,
     pub companions: Vec<CompanionWithCompiled>,
+}
+
+/// Request payload for `PUT /v1/heroes/raiden/loadout`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct UpdateRaidenLoadoutRequest {
+    pub custom_skill_loadout: CustomSkillLoadout,
+    #[serde(default)]
+    pub display_name: Option<String>,
+}
+
+/// Response returned by `PUT /v1/heroes/raiden/loadout`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct UpdateRaidenLoadoutResponse {
+    pub raiden: CustomHeroProfile,
+    pub compiled: CompiledOperativeDetail,
 }
 
 /// Request payload for `PUT /v1/heroes/raiden/cosmetics`.
@@ -216,6 +270,7 @@ pub fn router() -> Router<AppState> {
             post(unlock_raiden_skill_node),
         )
         .route("/heroes/raiden/protocols", put(update_raiden_protocols))
+        .route("/heroes/raiden/loadout", put(update_raiden_loadout))
         .route("/heroes/{operative_id}/upgrade", post(upgrade_operative))
 }
 
@@ -410,6 +465,10 @@ pub(crate) async fn get_heroes(
         .iter()
         .map(SkillNodeCatalogEntry::from)
         .collect();
+    let skill_module_catalog = list_skill_modules()
+        .iter()
+        .map(SkillModuleCatalogEntry::from)
+        .collect();
     let compiled_companions = companions
         .into_iter()
         .map(|operative| {
@@ -425,6 +484,7 @@ pub(crate) async fn get_heroes(
         raiden,
         raiden_compiled,
         skill_tree_catalog,
+        skill_module_catalog,
         companions: compiled_companions,
     }))
 }
@@ -616,6 +676,123 @@ pub(crate) async fn unlock_raiden_skill_node(
         compiled,
         remaining_credits,
         remaining_hero_xp,
+    }))
+}
+
+/// Validates a 5-slot custom skill loadout and optional display name for the Starter Hero.
+pub fn validate_raiden_loadout(
+    req: &UpdateRaidenLoadoutRequest,
+) -> AppResult<(CustomSkillLoadout, Option<String>)> {
+    let check_slot = |raw_id: &str, expected_slot: CustomSkillSlot, field: &str| -> AppResult<String> {
+        let id = raw_id.trim();
+        let def = find_skill_module(id).ok_or_else(|| {
+            AppError::BadRequest(format!("Unknown skill module '{id}' for {field}"))
+        })?;
+        if def.slot != expected_slot {
+            return Err(AppError::BadRequest(format!(
+                "Skill module '{id}' cannot be equipped in {field} (expected slot {:?}, got {:?})",
+                expected_slot, def.slot
+            )));
+        }
+        Ok(def.module_id.to_string())
+    };
+
+    let loadout = CustomSkillLoadout {
+        normal_starter_id: check_slot(
+            &req.custom_skill_loadout.normal_starter_id,
+            CustomSkillSlot::NormalStarter,
+            "normal_starter_id",
+        )?,
+        skill_01_id: check_slot(
+            &req.custom_skill_loadout.skill_01_id,
+            CustomSkillSlot::Skill01Capture,
+            "skill_01_id",
+        )?,
+        skill_02_id: check_slot(
+            &req.custom_skill_loadout.skill_02_id,
+            CustomSkillSlot::Skill02Capture,
+            "skill_02_id",
+        )?,
+        skill_03_support_id: check_slot(
+            &req.custom_skill_loadout.skill_03_support_id,
+            CustomSkillSlot::Skill03Support,
+            "skill_03_support_id",
+        )?,
+        ultimate_id: check_slot(
+            &req.custom_skill_loadout.ultimate_id,
+            CustomSkillSlot::UltimateFinisher,
+            "ultimate_id",
+        )?,
+    };
+
+    let display_name = match &req.display_name {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            let len = trimmed.chars().count();
+            if !(2..=32).contains(&len) {
+                return Err(AppError::BadRequest(
+                    "display_name must be between 2 and 32 characters".to_string(),
+                ));
+            }
+            Some(trimmed.to_string())
+        }
+        None => None,
+    };
+
+    Ok((loadout, display_name))
+}
+
+/// Updates the customizable Starter Hero's 5-slot skill build and optional callsign.
+#[utoipa::path(
+    put,
+    path = "/v1/heroes/raiden/loadout",
+    tag = "Heroes",
+    summary = "Save KAGE-01 Raiden's 5-slot custom skill loadout and optional display name",
+    security(("bearer_auth" = [])),
+    request_body = UpdateRaidenLoadoutRequest,
+    responses(
+        (status = 200, description = "Custom skill loadout updated", body = UpdateRaidenLoadoutResponse),
+        (status = 400, description = "Invalid skill module, slot mismatch, or display name", body = ErrorEnvelope),
+        (status = 401, description = "Missing or invalid Bearer token", body = ErrorEnvelope),
+        (status = 403, description = "Account is suspended or banned", body = ErrorEnvelope),
+        (status = 404, description = "Player account or custom hero profile not found", body = ErrorEnvelope),
+        (status = 422, description = "Malformed JSON request payload", body = ErrorEnvelope),
+    )
+)]
+pub(crate) async fn update_raiden_loadout(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppJson(req): AppJson<UpdateRaidenLoadoutRequest>,
+) -> AppResult<Json<UpdateRaidenLoadoutResponse>> {
+    let (loadout, display_name) = validate_raiden_loadout(&req)?;
+    ensure_active_account(&state, &auth.user_id).await?;
+
+    let gear = find_all_by_user(&state.cyber_gear_instances(), &auth.user_id).await?;
+    let loadout_bson = mongodb::bson::to_bson(&loadout)?;
+    let now_str = rfc3339_timestamp(Utc::now());
+
+    let mut set_doc = doc! {
+        "custom_skill_loadout": loadout_bson,
+        "updated_at": now_str,
+    };
+    if let Some(name) = display_name {
+        set_doc.insert("display_name", name);
+    }
+
+    let updated = state
+        .custom_hero_profiles()
+        .find_one_and_update(
+            doc! { "user_id": &auth.user_id },
+            doc! { "$set": set_doc },
+        )
+        .return_document(ReturnDocument::After)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Custom hero profile not found".to_string()))?;
+
+    let compiled = compile_raiden(&updated, &gear, FormationPosition::default());
+    Ok(Json(UpdateRaidenLoadoutResponse {
+        raiden: updated,
+        compiled,
     }))
 }
 
@@ -1012,6 +1189,7 @@ mod tests {
             trigger_chips: 10,
             settings_json: PlayerSettings::default(),
             b_completed_ftue: true,
+            role: crate::models::UserRole::Player,
             status: AccountStatus::Active,
             refresh_token_version: 1,
             created_at: now,
@@ -1034,6 +1212,7 @@ mod tests {
             unlocked_skill_nodes: unlocked.into_iter().map(str::to_string).collect(),
             equipped_trigger_protocols: vec!["proto_ignite_displace".to_string()],
             starter_combo_sequence: vec![CombatVerb::Strike, CombatVerb::Displace],
+            custom_skill_loadout: Default::default(),
             gear_ids: Default::default(),
             base_stats: StatBlock {
                 max_hp: 380,
@@ -1233,6 +1412,56 @@ mod tests {
         assert_eq!(skill_upgrade_cost(4).unwrap(), (4_000, 1));
         assert!(matches!(
             skill_upgrade_cost(10),
+            Err(AppError::BadRequest(_))
+        ));
+    }
+
+    #[test]
+    fn raiden_loadout_validation_enforces_slots_and_display_name() {
+        let valid = UpdateRaidenLoadoutRequest {
+            custom_skill_loadout: CustomSkillLoadout {
+                normal_starter_id: " kage_normal_shadow_sweep ".to_string(),
+                skill_01_id: "kage_s01_rail_kick".to_string(),
+                skill_02_id: "kage_s02_phantom_crush".to_string(),
+                skill_03_support_id: "kage_s03_nano_restore".to_string(),
+                ultimate_id: "kage_ult_eclipse_sever".to_string(),
+            },
+            display_name: Some("  VIPER-09  ".to_string()),
+        };
+        let (loadout, name) = validate_raiden_loadout(&valid).expect("valid loadout");
+        assert_eq!(loadout.normal_starter_id, "kage_normal_shadow_sweep");
+        assert_eq!(name.as_deref(), Some("VIPER-09"));
+
+        let wrong_slot = UpdateRaidenLoadoutRequest {
+            custom_skill_loadout: CustomSkillLoadout {
+                normal_starter_id: "kage_s01_rail_kick".to_string(),
+                ..CustomSkillLoadout::default()
+            },
+            display_name: None,
+        };
+        assert!(matches!(
+            validate_raiden_loadout(&wrong_slot),
+            Err(AppError::BadRequest(_))
+        ));
+
+        let unknown_module = UpdateRaidenLoadoutRequest {
+            custom_skill_loadout: CustomSkillLoadout {
+                ultimate_id: "kage_ult_nonexistent".to_string(),
+                ..CustomSkillLoadout::default()
+            },
+            display_name: None,
+        };
+        assert!(matches!(
+            validate_raiden_loadout(&unknown_module),
+            Err(AppError::BadRequest(_))
+        ));
+
+        let bad_name = UpdateRaidenLoadoutRequest {
+            custom_skill_loadout: CustomSkillLoadout::default(),
+            display_name: Some("X".to_string()),
+        };
+        assert!(matches!(
+            validate_raiden_loadout(&bad_name),
             Err(AppError::BadRequest(_))
         ));
     }

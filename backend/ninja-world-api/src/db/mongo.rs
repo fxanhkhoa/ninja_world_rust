@@ -307,6 +307,13 @@ mod tests {
             jwt_refresh_ttl_secs: 2_592_000,
             bind_addr: "127.0.0.1:8081".to_string(),
             cors_allowed_origins: vec![],
+            admin_emails: vec![],
+            admin_user_ids: vec![],
+            firebase_api_key: None,
+            firebase_auth_domain: None,
+            firebase_project_id: None,
+            firebase_app_id: None,
+            google_client_id: None,
         }
     }
 

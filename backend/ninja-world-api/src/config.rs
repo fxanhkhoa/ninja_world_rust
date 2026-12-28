@@ -30,9 +30,29 @@ pub struct AppConfig {
     pub jwt_refresh_ttl_secs: u64,
     pub bind_addr: String,
     pub cors_allowed_origins: Vec<String>,
+    pub admin_emails: Vec<String>,
+    pub admin_user_ids: Vec<String>,
+    pub firebase_api_key: Option<String>,
+    pub firebase_auth_domain: Option<String>,
+    pub firebase_project_id: Option<String>,
+    pub firebase_app_id: Option<String>,
+    pub google_client_id: Option<String>,
 }
 
 impl AppConfig {
+    /// Returns true if the given user ID or email is listed as a bootstrap admin in env config.
+    pub fn is_bootstrap_admin(&self, user_id: &str, email: Option<&str>) -> bool {
+        if self.admin_user_ids.iter().any(|id| id == user_id) {
+            return true;
+        }
+        if let Some(mail) = email.map(|m| m.trim().to_ascii_lowercase()) {
+            if !mail.is_empty() && self.admin_emails.iter().any(|a| a == &mail) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Loads `.env` if present, then reads and validates all configuration values.
     pub fn from_env() -> Result<Self, ConfigError> {
         let _ = dotenvy::dotenv();
@@ -70,6 +90,16 @@ impl AppConfig {
         })?;
 
         let cors_allowed_origins = parse_csv_list(lookup("CORS_ALLOWED_ORIGINS"));
+        let admin_emails = parse_csv_list(lookup("ADMIN_EMAILS"))
+            .into_iter()
+            .map(|e| e.to_ascii_lowercase())
+            .collect();
+        let admin_user_ids = parse_csv_list(lookup("ADMIN_USER_IDS"));
+        let firebase_api_key = optional_non_empty(&lookup, "FIREBASE_API_KEY");
+        let firebase_auth_domain = optional_non_empty(&lookup, "FIREBASE_AUTH_DOMAIN");
+        let firebase_project_id = optional_non_empty(&lookup, "FIREBASE_PROJECT_ID");
+        let firebase_app_id = optional_non_empty(&lookup, "FIREBASE_APP_ID");
+        let google_client_id = optional_non_empty(&lookup, "GOOGLE_CLIENT_ID");
 
         Ok(Self {
             mongo_uri,
@@ -79,6 +109,13 @@ impl AppConfig {
             jwt_refresh_ttl_secs,
             bind_addr,
             cors_allowed_origins,
+            admin_emails,
+            admin_user_ids,
+            firebase_api_key,
+            firebase_auth_domain,
+            firebase_project_id,
+            firebase_app_id,
+            google_client_id,
         })
     }
 }
@@ -169,6 +206,35 @@ mod tests {
         assert_eq!(cfg.jwt_refresh_ttl_secs, 2_592_000);
         assert_eq!(cfg.bind_addr, "0.0.0.0:8081");
         assert!(cfg.cors_allowed_origins.is_empty());
+        assert!(cfg.admin_emails.is_empty());
+        assert!(cfg.admin_user_ids.is_empty());
+        assert!(cfg.firebase_api_key.is_none());
+        assert!(cfg.google_client_id.is_none());
+    }
+
+    #[test]
+    fn parses_admin_and_google_auth_settings() {
+        let vars = HashMap::from([
+            ("MONGO_URI", "mongodb://localhost:27017"),
+            ("JWT_SECRET", "super-secret-key-at-least-16-chars"),
+            ("ADMIN_EMAILS", "Admin@Example.com, ops@ninjaworld.gg "),
+            ("ADMIN_USER_IDS", "usr_owner_1"),
+            ("FIREBASE_API_KEY", "AIzaTestKey"),
+            ("FIREBASE_AUTH_DOMAIN", "test.firebaseapp.com"),
+            ("FIREBASE_PROJECT_ID", "test-project"),
+            ("FIREBASE_APP_ID", "1:123:web:abc"),
+            ("GOOGLE_CLIENT_ID", "123.apps.googleusercontent.com"),
+        ]);
+
+        let cfg = AppConfig::from_lookup(map_lookup(&vars)).expect("valid config");
+        assert!(cfg.is_bootstrap_admin("usr_other", Some("admin@example.com")));
+        assert!(cfg.is_bootstrap_admin("usr_owner_1", None));
+        assert!(!cfg.is_bootstrap_admin("usr_other", Some("player@example.com")));
+        assert_eq!(cfg.firebase_api_key.as_deref(), Some("AIzaTestKey"));
+        assert_eq!(
+            cfg.google_client_id.as_deref(),
+            Some("123.apps.googleusercontent.com")
+        );
     }
 
     #[test]
