@@ -2083,7 +2083,7 @@ async fn e2e_admin_rbac_grant_vera_and_role_management() {
 
         // 3. Player cannot save squad with unowned vera yet (400)
         let squad_before = http
-            .put(format!("{base_url}/v1/squads/preset_01"))
+            .put(format!("{base_url}/v1/squad/presets/preset_01"))
             .bearer_auth(&player_auth.access_token)
             .json(&serde_json::json!({
                 "preset_name": "Campaign Alpha",
@@ -2194,7 +2194,7 @@ async fn e2e_admin_rbac_grant_vera_and_role_management() {
 
         // 6. Player can now save squad preset with vera -> 200 OK!
         let squad_after = http
-            .put(format!("{base_url}/v1/squads/preset_01"))
+            .put(format!("{base_url}/v1/squad/presets/preset_01"))
             .bearer_auth(&player_auth.access_token)
             .json(&serde_json::json!({
                 "preset_name": "Campaign Alpha",
